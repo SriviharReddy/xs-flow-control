@@ -1,0 +1,23 @@
+# Build artifacts
+node_modules/
+.worktrees/
+dist/
+target/
+docs/
+
+# Compiled binaries
+*.exe
+*.pdb
+*.dll
+
+# Runtime user config (generated at runtime, not source)
+xs_flow_config.json
+amkette_app_config.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
