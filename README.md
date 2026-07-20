@@ -1,5 +1,10 @@
 # XS Flow Control
 
+[![GitHub Release](https://img.shields.io/github/v/release/SriviharReddy/xs-flow-control?style=flat-square&logo=github&color=blue)](https://github.com/SriviharReddy/xs-flow-control/releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/SriviharReddy/xs-flow-control/release.yml?style=flat-square&logo=github-actions&label=build)](https://github.com/SriviharReddy/xs-flow-control/actions)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows-0078d4?style=flat-square&logo=windows)]()
+
 **XS Flow Control** is a sleek, modern, open-source desktop companion application for **XS Flow series** wireless mice (including the Amkette Evo Fox XS Flow 2 Speed).
 
 Built with **Tauri 2.0 (Rust) + React 18 + Vite**, it features a **Logitech Options+ inspired dark user interface** focused on efficiency, deep hardware customization, low latency, and aesthetic excellence.
@@ -28,6 +33,14 @@ Built with **Tauri 2.0 (Rust) + React 18 + Vite**, it features a **Logitech Opti
 
 ---
 
+## 📥 Download
+
+Pre-built Windows installers are available on the [**Releases**](https://github.com/SriviharReddy/xs-flow-control/releases/latest) page.
+
+> **SmartScreen warning:** Windows may show an "Unknown Publisher" warning since the installer is unsigned. Click **More info → Run anyway** to proceed — this is expected for open-source software without a paid code signing certificate.
+
+---
+
 ## 🚀 Getting Started
 
 ### Prerequisites
@@ -53,11 +66,23 @@ npm run tauri dev
 ### Building for Production
 
 ```bash
-# Build the production executable
+# Build the production executable (generates installer in src-tauri/target/release/bundle/)
 npm run tauri build
 ```
 
-The compiled binary will be generated at `src-tauri/target/release/xs-flow-control.exe`.
+The compiled installer will be generated at `src-tauri/target/release/bundle/nsis/` (`.exe`) and `src-tauri/target/release/bundle/msi/` (`.msi`).
+
+### Publishing a Release
+
+Releases are built and published automatically via GitHub Actions. To cut a new release:
+
+```bash
+# Tag the commit with a version number
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+This triggers the CI workflow which builds the Windows installer and creates a GitHub Release with the installer attached.
 
 ---
 

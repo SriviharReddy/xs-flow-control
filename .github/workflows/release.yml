@@ -1,0 +1,56 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  release:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build and publish release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'XS Flow Control ${{ github.ref_name }}'
+          releaseBody: |
+            ## XS Flow Control ${{ github.ref_name }}
+
+            Desktop companion app for XS Flow series wireless mice (Amkette Evo Fox XS Flow 2).
+
+            ### Installation
+            Download and run the `.exe` installer below.
+
+            > ⚠️ **Windows SmartScreen warning:** Windows may flag this installer as "Unknown Publisher" since it is unsigned open-source software.
+            > Click **More info → Run anyway** to proceed. This is safe.
+
+            ### What's new
+            See [CHANGELOG](https://github.com/SriviharReddy/xs-flow-control/commits/main) for full commit history.
+          releaseDraft: false
+          prerelease: false
