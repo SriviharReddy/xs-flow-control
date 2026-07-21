@@ -24,16 +24,6 @@
   --radius-btn: 8px;
 }
 
-[data-theme="light"] {
-  --bg-main: #F8F9FA;
-  --bg-sidebar: #FFFFFF;
-  --bg-card: #F1F3F5;
-  --border-color: #E2E8F0;
-  --accent-logi-teal: #00E5A3;
-  --text-primary: #1E2022;
-  --text-secondary: #64748B;
-}
-
 * {
   box-sizing: border-box;
   margin: 0;
