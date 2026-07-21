@@ -62,35 +62,6 @@ pub fn build_feature_report(seq: u8, cmd_id: u8, data: &[u8]) -> Vec<u8> {
     pkt
 }
 
-// Command 0x01 / 0x02: DPI Level & Polling Rate Packet Builder
-pub fn build_dpi_packet(seq: u8, dpi_value: u32, polling_rate_idx: u8, lod: u8) -> Vec<u8> {
-    let mut data = vec![0x01]; // Sub-command DPI
-    let dpi_low = (dpi_value & 0xFF) as u8;
-    let dpi_high = ((dpi_value >> 8) & 0xFF) as u8;
-    data.push(dpi_low);
-    data.push(dpi_high);
-    data.push(polling_rate_idx);
-    data.push(lod);
-    build_feature_report(seq, 0x01, &data)
-}
-
-// Command 0x10 / 0x40 / 0x70: Button Remapping Packet Builder
-pub fn build_button_packet(seq: u8, button_idx: u8, code: &[u8]) -> Vec<u8> {
-    let mut data = vec![button_idx];
-    data.extend_from_slice(code);
-    build_feature_report(seq, 0x02, &data)
-}
-
-pub fn build_sensor_perf_packet(seq: u8, sleep_timer: u8, angle_snap: bool, motion_sync: bool, ripple_control: bool) -> Vec<u8> {
-    let mut flags = 0u8;
-    if angle_snap { flags |= 0x01; }
-    if motion_sync { flags |= 0x02; }
-    if ripple_control { flags |= 0x04; }
-
-    let data = vec![0x03, sleep_timer, flags];
-    build_feature_report(seq, 0x01, &data)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -111,13 +82,6 @@ mod tests {
         assert_eq!(report[0], 0x01); // cmd_id
         assert_eq!(report[1], 1);    // seq
     }
-
-    #[test]
-    fn test_build_sensor_perf_packet() {
-        let pkt = build_sensor_perf_packet(1, 5, true, true, false);
-        assert_eq!(pkt.len(), 31);
-        assert_eq!(pkt[0], 0x01); // cmd_id
-        assert_eq!(pkt[1], 1);    // seq
-        assert_eq!(pkt[4], 5);    // sleep_timer
-    }
 }
+
+
