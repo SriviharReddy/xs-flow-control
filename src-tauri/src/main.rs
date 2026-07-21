@@ -31,11 +31,6 @@ fn send_mouse_command(
 }
 
 #[tauri::command]
-fn get_app_config() -> AppConfig {
-    load_config()
-}
-
-#[tauri::command]
 fn update_app_config(cfg: AppConfig) -> Result<bool, String> {
     save_config(&cfg)?;
     Ok(true)
@@ -49,7 +44,6 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_device_status,
             send_mouse_command,
-            get_app_config,
             update_app_config
         ])
         .setup(|app| {
