@@ -18,20 +18,6 @@ export default function AppSettings({ config, onUpdateConfig }) {
           style={{ width: '20px', height: '20px', accentColor: 'var(--accent-teal)', cursor: 'pointer' }}
         />
       </div>
-
-      {/* Launch on Startup Toggle */}
-      <div style={{ backgroundColor: 'var(--card-bg)', borderRadius: 'var(--radius-card)', padding: '20px', border: '1px solid var(--card-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <h4 style={{ margin: 0, fontSize: '15px', color: 'var(--text-primary)' }}>Launch on Windows Startup</h4>
-          <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'var(--text-secondary)' }}>Automatically start companion app in system tray when PC turns on</p>
-        </div>
-        <input
-          type="checkbox"
-          checked={config.start_on_boot}
-          onChange={(e) => onUpdateConfig({ ...config, start_on_boot: e.target.checked })}
-          style={{ width: '20px', height: '20px', accentColor: 'var(--accent-teal)', cursor: 'pointer' }}
-        />
-      </div>
     </div>
   );
 }

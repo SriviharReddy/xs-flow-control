@@ -41,7 +41,6 @@ export default function App() {
 
   const [config, setConfig] = useState({
     close_to_tray: true,
-    start_on_boot: false,
   });
 
   const [buttons, setButtons] = useState({
