@@ -44,15 +44,9 @@ impl Default for DeviceStatus {
 }
 
 pub fn apply_checksum(payload: &mut Vec<u8>) {
-    let mut sum: u32 = 6;
-    for b in payload.iter() {
-        sum += *b as u32;
-    }
-    let checksum = (sum & 0xFF) as u8;
-    payload.insert(3, checksum);
-    while payload.len() < 31 {
-        payload.push(0);
-    }
+    let sum: u32 = 6 + payload.iter().map(|&b| b as u32).sum::<u32>();
+    payload.insert(3, (sum & 0xFF) as u8);
+    payload.resize(31, 0);
 }
 
 pub fn build_feature_report(seq: u8, cmd_id: u8, data: &[u8]) -> Vec<u8> {
