@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Save, Download, Upload, Cpu } from 'lucide-react';
+import { Save, Cpu } from 'lucide-react';
 
 export default function Profiles({ onFlashHardware }) {
   const [profileName, setProfileName] = useState('Default Executive');
