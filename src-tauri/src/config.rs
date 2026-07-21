@@ -18,15 +18,7 @@ impl Default for AppConfig {
 pub fn get_config_path() -> PathBuf {
     let mut p = std::env::current_exe().unwrap_or_default();
     p.pop();
-    let new_path = p.join("xs_flow_config.json");
-    if new_path.exists() {
-        return new_path;
-    }
-    let old_path = p.join("amkette_app_config.json");
-    if old_path.exists() {
-        return old_path;
-    }
-    new_path
+    p.join("xs_flow_config.json")
 }
 
 pub fn load_config() -> AppConfig {
@@ -65,6 +57,12 @@ mod tests {
 
         let deserialized: AppConfig = serde_json::from_str(&json).unwrap();
         assert_eq!(cfg, deserialized);
+    }
+
+    #[test]
+    fn test_get_config_path() {
+        let path = get_config_path();
+        assert!(path.ends_with("xs_flow_config.json"));
     }
 }
 
