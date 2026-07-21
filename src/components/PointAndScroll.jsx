@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import ColorPickerModal from './ColorPickerModal';
 
 const DEFAULT_STAGES = [
   { level: 1, dpi: 800, color: '#FF0000', enabled: true },
@@ -25,8 +24,7 @@ export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi }) {
   const [motionSync, setMotionSync] = useState(dpiSettings.motion_sync ?? true);
   const [rippleControl, setRippleControl] = useState(dpiSettings.ripple_control || false);
 
-  // Color picker state
-  const [colorPickerTarget, setColorPickerTarget] = useState(null);
+
 
   // Bluetooth mode guard: cap polling rate at 250Hz max
   useEffect(() => {
@@ -64,11 +62,7 @@ export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi }) {
     }
   };
 
-  const handleStageColorChange = (color) => {
-    if (colorPickerTarget !== null) {
-      setStages(prev => prev.map((s, idx) => idx === colorPickerTarget ? { ...s, color } : s));
-    }
-  };
+
 
   const updateStageDpi = (newDpi) => {
     setStages(prev => prev.map((s, idx) => idx === selectedEditIdx ? { ...s, dpi: newDpi } : s));
@@ -166,17 +160,21 @@ export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi }) {
                   </div>
                 </div>
 
-                {/* Color Swatch Button */}
-                <div
-                  onClick={() => setColorPickerTarget(idx)}
+                {/* Color Swatch Button replaced by native input type="color" */}
+                <input
+                  type="color"
+                  value={stg.color}
+                  onChange={(e) => {
+                    const color = e.target.value;
+                    setStages(prev => prev.map((s, idx2) => idx2 === idx ? { ...s, color } : s));
+                  }}
                   style={{
                     width: '100%',
-                    height: '14px',
-                    borderRadius: '3px',
-                    backgroundColor: stg.color,
+                    height: '24px',
+                    borderRadius: '4px',
+                    border: '1px solid rgba(255,255,255,0.2)',
                     cursor: 'pointer',
-                    boxShadow: `0 0 8px ${stg.color}44`,
-                    border: '1px solid rgba(255,255,255,0.2)'
+                    backgroundColor: 'transparent'
                   }}
                   title="Click to change LED color"
                 />
@@ -389,14 +387,7 @@ export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi }) {
         </div>
       </div>
 
-      {/* Level Color Picker Modal */}
-      <ColorPickerModal
-        isOpen={colorPickerTarget !== null}
-        initialColor={colorPickerTarget !== null ? stages[colorPickerTarget].color : '#FF0000'}
-        stageName={colorPickerTarget !== null ? `Stage ${colorPickerTarget + 1}` : ''}
-        onClose={() => setColorPickerTarget(null)}
-        onConfirm={handleStageColorChange}
-      />
+
     </div>
   );
 }
