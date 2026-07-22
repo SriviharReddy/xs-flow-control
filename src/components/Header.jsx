@@ -31,6 +31,47 @@ const SettingsIcon = () => (
   </svg>
 );
 
+const UsbIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 2v6" />
+    <path d="M6 8v3a6 6 0 0 0 12 0V8" />
+    <rect x="9" y="2" width="6" height="4" rx="1" />
+    <line x1="12" y1="17" x2="12" y2="22" />
+  </svg>
+);
+
+const DongleIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="7" y="10" width="10" height="10" rx="2" />
+    <rect x="9" y="4" width="6" height="6" />
+    <line x1="12" y1="14" x2="12" y2="16" />
+  </svg>
+);
+
+const BluetoothIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="m7 7 10 10-5 5V2l5 5L7 17" />
+  </svg>
+);
+
+const DisconnectedIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="10" />
+    <line x1="12" y1="8" x2="12" y2="12" />
+    <line x1="12" y1="16" x2="12.01" y2="16" />
+  </svg>
+);
+
+const renderConnectionIcon = (mode, connected) => {
+  if (!connected) return <DisconnectedIcon />;
+  switch (mode) {
+    case 'USB': return <UsbIcon />;
+    case '2.4G': return <DongleIcon />;
+    case 'BT': return <BluetoothIcon />;
+    default: return <DisconnectedIcon />;
+  }
+};
+
 export default function Header({ status, activeTab, setActiveTab }) {
   const navItems = [
     { id: 'buttons', label: 'BUTTONS', Icon: MouseIcon },
@@ -97,8 +138,35 @@ export default function Header({ status, activeTab, setActiveTab }) {
         </nav>
       </div>
 
-      {/* Bottom Section: Battery Badge */}
-      <div style={{ paddingLeft: '4px' }}>
+      {/* Bottom Section: Connection & Battery Badges */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingLeft: '4px' }}>
+        {/* Connection Status Badge */}
+        <div style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '8px',
+          backgroundColor: '#1E1E1E',
+          border: `1px solid ${status?.connected ? '#2E2E2E' : '#7F1D1D'}`,
+          padding: '6px 12px',
+          borderRadius: '16px',
+          fontSize: '12px',
+          fontWeight: 600,
+          color: status?.connected ? 'var(--text-primary)' : '#EF4444'
+        }}>
+          <span style={{
+            width: '6px',
+            height: '6px',
+            borderRadius: '50%',
+            backgroundColor: status?.connected ? '#10B981' : '#EF4444',
+            display: 'inline-block'
+          }} />
+          <span style={{ display: 'flex', alignItems: 'center', color: status?.connected ? 'var(--accent-logi-teal)' : '#EF4444' }}>
+            {renderConnectionIcon(status?.connection_mode, status?.connected)}
+          </span>
+          <span>{status?.connected ? status?.connection_mode : 'Disconnected'}</span>
+        </div>
+
+        {/* Battery Badge */}
         <div style={{
           display: 'inline-flex',
           alignItems: 'center',
@@ -109,10 +177,10 @@ export default function Header({ status, activeTab, setActiveTab }) {
           borderRadius: '16px',
           fontSize: '12px',
           fontWeight: 700,
-          color: 'var(--text-primary)'
+          color: status?.connected ? 'var(--text-primary)' : 'var(--text-secondary)'
         }}>
-          <span>{status?.battery_level ?? 100}%</span>
-          <span style={{ color: 'var(--accent-logi-teal)' }}>⚡</span>
+          <span>{status?.connected ? `${status?.battery_level ?? 100}%` : '--'}</span>
+          <span style={{ color: status?.connected ? 'var(--accent-logi-teal)' : 'var(--text-secondary)' }}>⚡</span>
         </div>
       </div>
     </aside>

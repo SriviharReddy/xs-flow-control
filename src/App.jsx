@@ -5,6 +5,8 @@ import ActionDrawer from './components/ActionDrawer';
 import PointAndScroll from './components/PointAndScroll';
 import Profiles from './components/Profiles';
 import AppSettings from './components/AppSettings';
+import DisconnectedBanner from './components/DisconnectedBanner';
+import Toast from './components/Toast';
 import './styles/theme.css';
 
 const invokeTauri = async (cmd, args) => {
@@ -23,6 +25,11 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('buttons');
   const [selectedButton, setSelectedButton] = useState('button1');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState(null);
+
+  const triggerDisconnectedNotice = () => {
+    setToastMessage('⚠️ Mouse Not Connected — Please connect the mouse to apply settings.');
+  };
 
   const [status, setStatus] = useState({
     connected: false,
@@ -72,6 +79,10 @@ export default function App() {
   };
 
   const handleAssignAction = async (buttonId, action) => {
+    if (!status.connected) {
+      triggerDisconnectedNotice();
+      return;
+    }
     setButtons(prev => ({
       ...prev,
       [buttonId]: { name: action.label, code: action.code }
@@ -80,6 +91,10 @@ export default function App() {
   };
 
   const handleUpdateDpi = async (newSettings) => {
+    if (!status.connected) {
+      triggerDisconnectedNotice();
+      return;
+    }
     setStatus(newSettings);
     const dpiLow = newSettings.current_dpi & 0xFF;
     const dpiHigh = (newSettings.current_dpi >> 8) & 0xFF;
@@ -87,6 +102,10 @@ export default function App() {
   };
 
   const handleFlashHardware = async (profile) => {
+    if (!status.connected) {
+      triggerDisconnectedNotice();
+      return;
+    }
     await invokeTauri('send_mouse_command', { cmdId: 15, payload: [1, 255] });
     alert(`Flashing profile "${profile.name}" directly to mouse EEPROM hardware memory...`);
   };
@@ -98,6 +117,8 @@ export default function App() {
 
       {/* Main Content Stage */}
       <main className="main-stage">
+        {!status.connected && <DisconnectedBanner />}
+
         {activeTab === 'buttons' && (
           <div style={{ flex: 1, position: 'relative', width: '100%', height: '100%' }}>
             <MouseBlueprint
@@ -111,6 +132,8 @@ export default function App() {
               selectedButton={selectedButton}
               buttons={buttons}
               onAssignAction={handleAssignAction}
+              isConnected={status.connected}
+              onAttemptChange={triggerDisconnectedNotice}
             />
           </div>
         )}
@@ -120,13 +143,19 @@ export default function App() {
             <PointAndScroll
               dpiSettings={status}
               onUpdateDpi={handleUpdateDpi}
+              isConnected={status.connected}
+              onAttemptChange={triggerDisconnectedNotice}
             />
           </div>
         )}
 
         {activeTab === 'profiles' && (
           <div style={{ padding: '32px 40px' }}>
-            <Profiles onFlashHardware={handleFlashHardware} />
+            <Profiles
+              onFlashHardware={handleFlashHardware}
+              isConnected={status.connected}
+              onAttemptChange={triggerDisconnectedNotice}
+            />
           </div>
         )}
 
@@ -135,13 +164,23 @@ export default function App() {
             <AppSettings
               config={config}
               onUpdateConfig={(newCfg) => {
+                if (!status.connected) {
+                  triggerDisconnectedNotice();
+                  return;
+                }
                 setConfig(newCfg);
                 invokeTauri('update_app_config', { cfg: newCfg });
               }}
+              isConnected={status.connected}
+              onAttemptChange={triggerDisconnectedNotice}
             />
           </div>
         )}
       </main>
+
+      {toastMessage && (
+        <Toast message={toastMessage} onClose={() => setToastMessage(null)} />
+      )}
     </div>
   );
 }

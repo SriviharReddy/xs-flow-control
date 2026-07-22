@@ -45,7 +45,7 @@ const ACTION_CATEGORIES = [
   }
 ];
 
-export default function ActionDrawer({ isOpen, onClose, selectedButton, buttons, onAssignAction }) {
+export default function ActionDrawer({ isOpen, onClose, selectedButton, buttons, onAssignAction, isConnected = true, onAttemptChange }) {
   const [search, setSearch] = useState('');
 
   if (!isOpen) return null;
@@ -53,20 +53,30 @@ export default function ActionDrawer({ isOpen, onClose, selectedButton, buttons,
   const currentButtonInfo = buttons[selectedButton] || { name: 'Unassigned' };
 
   return (
-    <div style={{
-      position: 'absolute',
-      right: 0,
-      top: 0,
-      bottom: 0,
-      width: '380px',
-      backgroundColor: 'var(--bg-sidebar)',
-      borderLeft: '1px solid var(--border-color)',
-      boxShadow: '-10px 0 30px rgba(0,0,0,0.5)',
-      display: 'flex',
-      flexDirection: 'column',
-      zIndex: 100,
-      animation: 'slideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1)'
-    }}>
+    <div
+      onClickCapture={(e) => {
+        if (!isConnected) {
+          e.stopPropagation();
+          e.preventDefault();
+          if (onAttemptChange) onAttemptChange();
+        }
+      }}
+      style={{
+        position: 'absolute',
+        right: 0,
+        top: 0,
+        bottom: 0,
+        width: '380px',
+        backgroundColor: 'var(--bg-sidebar)',
+        borderLeft: '1px solid var(--border-color)',
+        boxShadow: '-10px 0 30px rgba(0,0,0,0.5)',
+        display: 'flex',
+        flexDirection: 'column',
+        zIndex: 100,
+        animation: 'slideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+        opacity: isConnected ? 1 : 0.65
+      }}
+    >
       {/* Drawer Header */}
       <div style={{
         padding: '20px 24px',
