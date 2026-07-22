@@ -10,7 +10,7 @@ const DEFAULT_STAGES = [
   { level: 7, dpi: 8000, color: '#FFFFFF', enabled: true }
 ];
 
-export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi }) {
+export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, isConnected = true, onAttemptChange }) {
   const isBT = dpiSettings.connection_mode === 'BT';
   const [totalStages, setTotalStages] = useState(7);
   const [activeStageIdx, setActiveStageIdx] = useState(1); // Stage 2 (1600 DPI)
@@ -70,7 +70,24 @@ export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi }) {
   };
 
   return (
-    <div style={{ padding: '8px', display: 'flex', flexDirection: 'column', gap: '24px', maxWidth: '850px', margin: '0 auto' }}>
+    <div
+      onClickCapture={(e) => {
+        if (!isConnected) {
+          e.stopPropagation();
+          e.preventDefault();
+          if (onAttemptChange) onAttemptChange();
+        }
+      }}
+      style={{
+        padding: '8px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '24px',
+        maxWidth: '850px',
+        margin: '0 auto',
+        opacity: isConnected ? 1 : 0.65
+      }}
+    >
       {/* Multi-Stage DPI Settings Card */}
       <div style={{
         backgroundColor: 'var(--card-bg)',
