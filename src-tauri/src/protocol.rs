@@ -76,6 +76,13 @@ mod tests {
         assert_eq!(report[0], 0x01); // cmd_id
         assert_eq!(report[1], 1);    // seq
     }
+
+    #[test]
+    fn test_default_device_status_connection() {
+        let status = DeviceStatus::default();
+        assert_eq!(status.connected, false);
+        assert_eq!(status.connection_mode, "Disconnected");
+    }
 }
 
 
