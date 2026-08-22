@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
 
+// Action codes verified against the vendor webapp (DeviceView bundle):
+//  16 = mouse buttons, 48 = fire key, 64 = DPI, 80 = DPI lock,
+//  96 = special, 112 = keyboard combo [mod, keycode], 128 = media
 const ACTION_CATEGORIES = [
   {
     category: 'RECOMMENDED',
     actions: [
-      { label: 'Task view', code: [48, 1, 0] },
-      { label: 'Show/hide desktop', code: [48, 2, 0] },
-      { label: 'Screen capture', code: [48, 3, 0] },
-      { label: 'Print screen', code: [48, 4, 0] },
-      { label: 'Switch application', code: [48, 5, 0] },
-      { label: 'Keyboard shortcut', code: [32, 1, 0] }
+      { label: 'Show/hide desktop', code: [96, 8, 0] },
+      { label: 'Mode Switch', code: [96, 1, 0] },
+      { label: 'Lighting Toggle', code: [96, 4, 0] },
+      { label: 'Disable Key', code: [96, 0, 0] },
+      { label: 'Show Desktop (Win+D)', code: [112, 8, 7] },
+      { label: 'Task View (Win+Tab)', code: [112, 8, 43] }
     ]
   },
   {
@@ -30,17 +33,21 @@ const ACTION_CATEGORIES = [
       { label: 'DPI Cycle', code: [64, 1, 0] },
       { label: 'DPI Up', code: [64, 2, 0] },
       { label: 'DPI Down', code: [64, 3, 0] },
-      { label: 'Mode Switch', code: [48, 50, 2] }
+      { label: 'Fire Key', code: [48, 50, 0] },
+      { label: 'Triple Fire', code: [48, 50, 3] }
     ]
   },
   {
     category: 'MEDIA & SYSTEM',
     actions: [
-      { label: 'Volume Up', code: [32, 2, 0] },
-      { label: 'Volume Down', code: [32, 3, 0] },
-      { label: 'Mute Audio', code: [32, 4, 0] },
-      { label: 'Play / Pause', code: [32, 5, 0] },
-      { label: 'Calculator', code: [32, 6, 0] }
+      { label: 'Volume Up', code: [128, 233, 0] },
+      { label: 'Volume Down', code: [128, 234, 0] },
+      { label: 'Mute Audio', code: [128, 226, 0] },
+      { label: 'Play / Pause', code: [128, 205, 0] },
+      { label: 'Previous Track', code: [128, 182, 0] },
+      { label: 'Next Track', code: [128, 181, 0] },
+      { label: 'Calculator', code: [128, 146, 1] },
+      { label: 'Email', code: [128, 138, 1] }
     ]
   }
 ];

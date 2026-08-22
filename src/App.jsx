@@ -103,50 +103,88 @@ export default function App() {
     setIsDrawerOpen(true);
   };
 
-  const handleAssignAction = async (buttonId, action) => {
+  const ensureConfigurable = () => {
     if (!canConfigure) {
       if (status.connected) triggerReadOnlyNotice();
       else triggerDisconnectedNotice();
-      return;
+      return false;
     }
-    setButtons(prev => ({
-      ...prev,
-      [buttonId]: { name: action.label, code: action.code }
-    }));
-        await invokeTauri('send_mouse_command', { cmdId: 2, actionId: 1, data: [...action.code] });
+    return true;
   };
 
-  const POLLING_RATE_CODES = { 125: 0, 250: 1, 500: 2, 1000: 3 };
+  const handleSendCommand = async (cmdId, actionId, data) => {
+    if (!ensureConfigurable()) return false;
+    await invokeTauri('send_mouse_command', { cmdId, actionId, data });
+    return true;
+  };
+
+  // Button configuration is written as a full map (like the vendor app):
+  // cmd 1 with all button codes; 9 buttons per packet (actionId 2 for the
+  // first packet, 18 for the second when > 9 buttons).
+  const BUTTON_SLOT_ORDER = ['button1','button2','button3','button4','button5','button6','button7','button8','button9'];
+
+  const handleAssignAction = async (buttonId, action) => {
+    const next = { ...buttons, [buttonId]: { name: action.label, code: action.code } };
+    if (!ensureConfigurable()) return;
+
+    const slotCode = (id) => next[id]?.code || [255, 255, 255];
+    const first = BUTTON_SLOT_ORDER.flatMap((id) => slotCode(id));
+    const second = slotCode('button10');
+
+    setButtons(next);
+    // cmd 1, actionId 2: hardware slots 0-8 (buttons 1-9)
+    await invokeTauri('send_mouse_command', { cmdId: 1, actionId: 2, data: first });
+    // cmd 1, actionId 18: hardware slots 9+ (button 10)
+    await invokeTauri('send_mouse_command', { cmdId: 1, actionId: 18, data: second });
+  };
+
+  const POLLING_RATE_CODES = { 125: 8, 250: 4, 500: 2, 1000: 1 };
 
   const handleUpdatePollingRate = async (rate) => {
-    if (!canConfigure) {
-      if (status.connected) triggerReadOnlyNotice();
-      else triggerDisconnectedNotice();
-      return;
-    }
+    if (!(await handleSendCommand(4, 1, [POLLING_RATE_CODES[rate]]))) return;
     setStatus(prev => ({ ...prev, polling_rate: rate }));
-    await invokeTauri('send_mouse_command', { cmdId: 4, actionId: 1, data: [POLLING_RATE_CODES[rate]] });
+  };
+
+  // DPI (cmd 2) expects the full stage table: [activeStage, stageMask,
+  // 8 x (dpiLow, dpiHigh)] with dpi encoded as dpi/50-1 on PAW3395/PAW3311
+  // sensors and dpi/100-1 otherwise (per vendor app).
+  const encodeDpi = (dpi, sensorType) => {
+    const step = sensorType === 0x95 || sensorType === 0x50 ? 50 : 100;
+    return Math.max(0, Math.floor(dpi / step) - 1) & 0xFFFF;
   };
 
   const handleUpdateDpi = async (newSettings) => {
-    if (!canConfigure) {
-      if (status.connected) triggerReadOnlyNotice();
-      else triggerDisconnectedNotice();
-      return;
+    if (!ensureConfigurable()) return;
+    setStatus(prev => ({ ...prev, ...newSettings }));
+  };
+
+  const handleSendDpiTable = async ({ stages, activeIdx, sensorType }) => {
+    const mask = stages.reduce((acc, _s, i) => acc | (1 << i), 0);
+    const encoded = stages.map(s => encodeDpi(s.dpi, sensorType));
+    const data = [activeIdx, mask & 0xFF];
+    for (let i = 0; i < 8; i++) {
+      const v = encoded[i] ?? encodeDpi(stages[stages.length - 1]?.dpi ?? 1600, sensorType);
+      data.push(v & 0xFF, (v >> 8) & 0xFF);
     }
-    setStatus(newSettings);
-    const dpiLow = newSettings.current_dpi & 0xFF;
-    const dpiHigh = (newSettings.current_dpi >> 8) & 0xFF;
-    await invokeTauri('send_mouse_command', { cmdId: 1, actionId: 1, data: [dpiLow, dpiHigh, 3, newSettings.lod] });
+    await handleSendCommand(2, 2, data);
+  };
+
+  const handleSendLedColors = async (stages) => {
+    const data = [];
+    for (let i = 0; i < 8; i++) {
+      const hex = (stages[i]?.color || '#ea5e56').replace('#', '');
+      data.push(
+        parseInt(hex.substring(0, 2), 16) || 0,
+        parseInt(hex.substring(2, 4), 16) || 0,
+        parseInt(hex.substring(4, 6), 16) || 0,
+      );
+    }
+    await handleSendCommand(3, 1, data);
   };
 
   const handleFlashHardware = async (profile) => {
-    if (!canConfigure) {
-      if (status.connected) triggerReadOnlyNotice();
-      else triggerDisconnectedNotice();
-      return;
-    }
-    await invokeTauri('send_mouse_command', { cmdId: 15, payload: [1, 255] });
+    if (!ensureConfigurable()) return;
+    await invokeTauri('send_mouse_command', { cmdId: 15, actionId: 1, data: [255] });
     alert(`Flashing profile "${profile.name}" directly to mouse EEPROM hardware memory...`);
   };
 
@@ -186,6 +224,9 @@ export default function App() {
               dpiSettings={status}
               onUpdateDpi={handleUpdateDpi}
               onUpdatePollingRate={handleUpdatePollingRate}
+              onSendDpiTable={handleSendDpiTable}
+              onSendLedColors={handleSendLedColors}
+              onSendCommand={handleSendCommand}
               isConnected={status.connected}
               readOnly={!status.writable}
               onAttemptChange={status.connected ? triggerReadOnlyNotice : triggerDisconnectedNotice}

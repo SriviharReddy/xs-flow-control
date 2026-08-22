@@ -10,7 +10,7 @@ const DEFAULT_STAGES = [
   { level: 7, dpi: 8000, color: '#FFFFFF', enabled: true }
 ];
 
-export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, onUpdatePollingRate, isConnected = true, readOnly = false, onAttemptChange }) {
+export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, onUpdatePollingRate, onSendDpiTable, onSendLedColors, onSendCommand, isConnected = true, readOnly = false, onAttemptChange }) {
   const isReadOnly = readOnly || Boolean(dpiSettings.connected && !dpiSettings.writable);
   const isBT = isReadOnly;
   const [totalStages, setTotalStages] = useState(7);
@@ -66,11 +66,41 @@ export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, onUpdate
     }
   };
 
-
+  // The device command takes the whole DPI stage table, so stage edits are
+  // debounced to avoid flooding the mouse during slider drags.
+  const dpiTableTimer = React.useRef(null);
+  const sendDpiTableDebounced = (nextStages, activeIdx) => {
+    if (!isReadOnly && onSendDpiTable) {
+      clearTimeout(dpiTableTimer.current);
+      dpiTableTimer.current = setTimeout(() => {
+        onSendDpiTable({ stages: nextStages, activeIdx, sensorType: dpiSettings.sensor_type });
+      }, 250);
+    }
+  };
 
   const updateStageDpi = (newDpi) => {
-    setStages(prev => prev.map((s, idx) => idx === selectedEditIdx ? { ...s, dpi: newDpi } : s));
+    setStages(prev => {
+      const next = prev.map((s, idx) => idx === selectedEditIdx ? { ...s, dpi: newDpi } : s);
+      sendDpiTableDebounced(next, activeStageIdx);
+      return next;
+    });
     triggerUpdate({ current_dpi: newDpi });
+  };
+
+  const sleepTimerTimer = React.useRef(null);
+
+  const updateSensorFlag = (setter, key, checked) => {
+    setter(checked);
+    triggerUpdate({ [key]: checked });
+    // cmd 8: [angleSnap, motionSync, rippleControl]
+    if (!isReadOnly && onSendCommand) {
+      const next = { angleSnap, motionSync, rippleControl, [key]: checked };
+      onSendCommand(8, 1, [
+        next.angleSnap ? 1 : 0,
+        next.motionSync ? 1 : 0,
+        next.rippleControl ? 1 : 0,
+      ]);
+    }
   };
 
   return (
@@ -153,6 +183,9 @@ export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, onUpdate
                       setActiveStageIdx(idx);
                       setSelectedEditIdx(idx);
                       triggerUpdate({ current_dpi: stg.dpi });
+                      if (!isReadOnly && onSendDpiTable) {
+                        onSendDpiTable({ stages, activeIdx: idx, sensorType: dpiSettings.sensor_type });
+                      }
                     }}
                     style={{ accentColor: 'var(--accent-logi-teal)', cursor: 'pointer' }}
                   />
@@ -188,6 +221,9 @@ export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, onUpdate
                   onChange={(e) => {
                     const color = e.target.value;
                     setStages(prev => prev.map((s, idx2) => idx2 === idx ? { ...s, color } : s));
+                    if (!isReadOnly && onSendLedColors) {
+                      onSendLedColors(stages.map((s, idx2) => idx2 === idx ? { ...s, color } : s));
+                    }
                   }}
                   style={{
                     width: '100%',
@@ -313,8 +349,14 @@ export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, onUpdate
             <button
               key={item.val}
               onClick={() => {
+                if (isReadOnly) {
+                  if (onAttemptChange) onAttemptChange();
+                  return;
+                }
                 setLod(item.val);
                 triggerUpdate({ lod: item.val });
+                // cmd 5: lift-off distance
+                if (onSendCommand) onSendCommand(5, 1, [item.val]);
               }}
               style={{
                 padding: '8px 16px',
@@ -353,6 +395,12 @@ export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, onUpdate
             const val = Number(e.target.value);
             setSleepTimer(val);
             triggerUpdate({ sleep_timer: val });
+            // cmd 7: [sleepTime, moveWakeup, moveLighting]
+            if (!isReadOnly && onSendCommand) {
+              clearTimeout(sleepTimerTimer.current);
+              sleepTimerTimer.current = setTimeout(() => onSendCommand(7, 1, [val, 1, 1]), 250);
+            }
+            triggerUpdate({ sleep_timer: val });
           }}
           style={{ width: '100%', accentColor: 'var(--accent-logi-teal)', cursor: 'pointer' }}
         />
@@ -375,8 +423,7 @@ export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, onUpdate
               checked={angleSnap}
               onChange={(e) => {
                 const checked = e.target.checked;
-                setAngleSnap(checked);
-                triggerUpdate({ angle_snap: checked });
+                updateSensorFlag(setAngleSnap, 'angle_snap', checked);
               }}
               style={{ accentColor: 'var(--accent-logi-teal)', width: '16px', height: '16px', cursor: 'pointer' }}
             />
@@ -389,8 +436,7 @@ export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, onUpdate
               checked={motionSync}
               onChange={(e) => {
                 const checked = e.target.checked;
-                setMotionSync(checked);
-                triggerUpdate({ motion_sync: checked });
+                updateSensorFlag(setMotionSync, 'motion_sync', checked);
               }}
               style={{ accentColor: 'var(--accent-logi-teal)', width: '16px', height: '16px', cursor: 'pointer' }}
             />
@@ -403,8 +449,7 @@ export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, onUpdate
               checked={rippleControl}
               onChange={(e) => {
                 const checked = e.target.checked;
-                setRippleControl(checked);
-                triggerUpdate({ ripple_control: checked });
+                updateSensorFlag(setRippleControl, 'ripple_control', checked);
               }}
               style={{ accentColor: 'var(--accent-logi-teal)', width: '16px', height: '16px', cursor: 'pointer' }}
             />
