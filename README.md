@@ -11,13 +11,25 @@ Built with **Tauri 2.0 (Rust) + React 18 + Vite**, it features a **Logitech Opti
 
 > ⚠️ **Compatibility Note:** This app has been built and tested against the **XS Flow 2**. It may work with other mice in the XS Flow series, but has not been tested on them. Use on untested hardware at your own discretion.
 
+### Connection Modes
+
+| Mode | Status telemetry | Configuration writes |
+| --- | --- | --- |
+| Bluetooth LE | Battery, DPI stage, polling rate, sensor | Blocked by Windows BLE HID policy |
+| USB | Supported | Expected; verify with your device |
+| 2.4G dongle | Supported | Expected; verify with your device |
+
+The Windows HID stack exposes BLE feature-report reads but rejects SET_REPORT
+operations, including Chromium's direct `IOCTL_HID_SET_FEATURE` path. The app
+detects this mode explicitly instead of showing controls that cannot be applied.
+
 ---
 
 ## 🌟 Key Features
 
 * **Interactive Dual-View Blueprint**: Visual interactive key remapping with line indicators and active selection badges for all mouse buttons.
 * **7-Stage Configurable DPI**: Multi-stage DPI switcher supporting custom stages, color swatches with custom color picker, and per-stage toggle.
-* **Performance Control**: Configurable Polling Rate (up to 1000Hz), Lift-Off Distance (LOD), Angle Snap, Motion Sync, and Ripple Control.
+* **Transport-Aware Performance Controls**: Polling Rate, Lift-Off Distance (LOD), Angle Snap, Motion Sync, and Ripple Control with explicit read-only handling over Bluetooth.
 * **Power Management**: Auto-sleep timer configuration and real-time battery monitoring.
 * **Dual Profiles**: Seamless profile switching between work and gaming configurations.
 * **System Tray Support**: Closing the main window hides the app to the system tray — it keeps running in the background and can be restored with a single click.

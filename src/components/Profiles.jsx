@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Save, Cpu } from 'lucide-react';
 
-export default function Profiles({ onFlashHardware, isConnected = true, onAttemptChange }) {
+export default function Profiles({ onFlashHardware, isConnected = true, readOnly = false, onAttemptChange }) {
   const [profileName, setProfileName] = useState('Default Executive');
   const [savedProfiles, setSavedProfiles] = useState([
     { id: '1', name: 'Default Executive', created: '2026-07-20' },
@@ -12,7 +12,7 @@ export default function Profiles({ onFlashHardware, isConnected = true, onAttemp
   return (
     <div
       onClickCapture={(e) => {
-        if (!isConnected) {
+        if (!isConnected || readOnly) {
           e.stopPropagation();
           e.preventDefault();
           if (onAttemptChange) onAttemptChange();
@@ -25,7 +25,7 @@ export default function Profiles({ onFlashHardware, isConnected = true, onAttemp
         display: 'flex',
         flexDirection: 'column',
         gap: '24px',
-        opacity: isConnected ? 1 : 0.65
+        opacity: isConnected && !readOnly ? 1 : 0.65
       }}
     >
       <div style={{ backgroundColor: 'var(--card-bg)', borderRadius: 'var(--radius-card)', padding: '24px', border: '1px solid var(--card-border)' }}>

@@ -45,7 +45,7 @@ const ACTION_CATEGORIES = [
   }
 ];
 
-export default function ActionDrawer({ isOpen, onClose, selectedButton, buttons, onAssignAction, isConnected = true, onAttemptChange }) {
+export default function ActionDrawer({ isOpen, onClose, selectedButton, buttons, onAssignAction, isConnected = true, readOnly = false, onAttemptChange }) {
   const [search, setSearch] = useState('');
 
   if (!isOpen) return null;
@@ -55,7 +55,7 @@ export default function ActionDrawer({ isOpen, onClose, selectedButton, buttons,
   return (
     <div
       onClickCapture={(e) => {
-        if (!isConnected) {
+        if (!isConnected || readOnly) {
           e.stopPropagation();
           e.preventDefault();
           if (onAttemptChange) onAttemptChange();
@@ -74,7 +74,7 @@ export default function ActionDrawer({ isOpen, onClose, selectedButton, buttons,
         flexDirection: 'column',
         zIndex: 100,
         animation: 'slideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
-        opacity: isConnected ? 1 : 0.65
+          opacity: isConnected && !readOnly ? 1 : 0.65
       }}
     >
       {/* Drawer Header */}

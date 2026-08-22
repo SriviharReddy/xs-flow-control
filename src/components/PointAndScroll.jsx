@@ -10,8 +10,9 @@ const DEFAULT_STAGES = [
   { level: 7, dpi: 8000, color: '#FFFFFF', enabled: true }
 ];
 
-export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, isConnected = true, onAttemptChange }) {
-  const isBT = dpiSettings.connection_mode === 'BT';
+export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, isConnected = true, readOnly = false, onAttemptChange }) {
+  const isReadOnly = readOnly || Boolean(dpiSettings.connected && !dpiSettings.writable);
+  const isBT = isReadOnly;
   const [totalStages, setTotalStages] = useState(7);
   const [activeStageIdx, setActiveStageIdx] = useState(1); // Stage 2 (1600 DPI)
   const [selectedEditIdx, setSelectedEditIdx] = useState(1);
@@ -47,6 +48,10 @@ export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, isConnec
   ];
 
   const triggerUpdate = (updatedFields) => {
+    if (isReadOnly) {
+      if (onAttemptChange) onAttemptChange();
+      return;
+    }
     if (onUpdateDpi) {
       onUpdateDpi({
         ...dpiSettings,

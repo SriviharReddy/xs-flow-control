@@ -27,24 +27,32 @@ export default function App() {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
 
-  const triggerDisconnectedNotice = () => {
-    setToastMessage('⚠️ Mouse Not Connected — Please connect the mouse to apply settings.');
-  };
-
   const [status, setStatus] = useState({
     connected: false,
     connection_mode: 'Disconnected',
-    battery_level: 100,
+    writable: false,
+    battery_level: 0,
     battery_status: 0,
     current_level: 1,
     current_dpi: 1600,
     polling_rate: 1000,
     lod: 1,
+    sensor_name: 'Unknown',
     sleep_timer: 1,
     angle_snap: false,
     motion_sync: true,
     ripple_control: false,
   });
+
+  const triggerDisconnectedNotice = () => {
+    setToastMessage('⚠️ Mouse Not Connected — Please connect the mouse to apply settings.');
+  };
+
+  const triggerReadOnlyNotice = () => {
+    setToastMessage('🔒 Bluetooth is read-only — connect via USB or the 2.4G dongle to change settings.');
+  };
+
+  const canConfigure = Boolean(status.connected && status.writable);
 
   const [config, setConfig] = useState({
     close_to_tray: true,
@@ -79,20 +87,22 @@ export default function App() {
   };
 
   const handleAssignAction = async (buttonId, action) => {
-    if (!status.connected) {
-      triggerDisconnectedNotice();
+    if (!canConfigure) {
+      if (status.connected) triggerReadOnlyNotice();
+      else triggerDisconnectedNotice();
       return;
     }
     setButtons(prev => ({
       ...prev,
       [buttonId]: { name: action.label, code: action.code }
     }));
-    await invokeTauri('send_mouse_command', { cmdId: 2, payload: [1, ...action.code] });
+        await invokeTauri('send_mouse_command', { cmdId: 2, payload: [1, ...action.code] });
   };
 
   const handleUpdateDpi = async (newSettings) => {
-    if (!status.connected) {
-      triggerDisconnectedNotice();
+    if (!canConfigure) {
+      if (status.connected) triggerReadOnlyNotice();
+      else triggerDisconnectedNotice();
       return;
     }
     setStatus(newSettings);
@@ -102,8 +112,9 @@ export default function App() {
   };
 
   const handleFlashHardware = async (profile) => {
-    if (!status.connected) {
-      triggerDisconnectedNotice();
+    if (!canConfigure) {
+      if (status.connected) triggerReadOnlyNotice();
+      else triggerDisconnectedNotice();
       return;
     }
     await invokeTauri('send_mouse_command', { cmdId: 15, payload: [1, 255] });
@@ -117,6 +128,8 @@ export default function App() {
 
       {/* Main Content Stage */}
       <main className="main-stage">
+        {status.connected && !status.writable && <DisconnectedBanner readOnly />}
+        {status.connected && !status.writable && <DisconnectedBanner readOnly />}
         {!status.connected && <DisconnectedBanner />}
 
         {activeTab === 'buttons' && (
@@ -133,7 +146,8 @@ export default function App() {
               buttons={buttons}
               onAssignAction={handleAssignAction}
               isConnected={status.connected}
-              onAttemptChange={triggerDisconnectedNotice}
+              readOnly={!status.writable}
+              onAttemptChange={status.connected ? triggerReadOnlyNotice : triggerDisconnectedNotice}
             />
           </div>
         )}
@@ -144,7 +158,8 @@ export default function App() {
               dpiSettings={status}
               onUpdateDpi={handleUpdateDpi}
               isConnected={status.connected}
-              onAttemptChange={triggerDisconnectedNotice}
+              readOnly={!status.writable}
+              onAttemptChange={status.connected ? triggerReadOnlyNotice : triggerDisconnectedNotice}
             />
           </div>
         )}
@@ -154,7 +169,8 @@ export default function App() {
             <Profiles
               onFlashHardware={handleFlashHardware}
               isConnected={status.connected}
-              onAttemptChange={triggerDisconnectedNotice}
+              readOnly={!status.writable}
+              onAttemptChange={status.connected ? triggerReadOnlyNotice : triggerDisconnectedNotice}
             />
           </div>
         )}

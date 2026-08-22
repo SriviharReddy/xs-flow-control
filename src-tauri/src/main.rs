@@ -16,9 +16,7 @@ use tauri::{
 
 #[tauri::command]
 fn get_device_status(state: tauri::State<'_, Arc<HidManager>>) -> DeviceStatus {
-    let _ = state.scan_and_connect();
-    let status_guard = state.status.lock().unwrap();
-    status_guard.clone()
+    state.refresh_status()
 }
 
 #[tauri::command]
@@ -27,6 +25,9 @@ fn send_mouse_command(
     cmd_id: u8,
     payload: Vec<u8>,
 ) -> Result<bool, String> {
+    if !state.refresh_status().writable {
+        return Err("Bluetooth configuration is blocked by Windows; connect the mouse with USB or its 2.4G dongle.".to_string());
+    }
     state.send_command(cmd_id, &payload)
 }
 

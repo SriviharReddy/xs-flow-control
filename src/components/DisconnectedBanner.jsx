@@ -8,7 +8,20 @@ const WarningIcon = () => (
   </svg>
 );
 
-export default function DisconnectedBanner() {
+export default function DisconnectedBanner({ readOnly = false }) {
+  if (readOnly) {
+    return (
+      <div style={{
+        display: 'flex', alignItems: 'center', gap: '12px',
+        backgroundColor: 'rgba(56, 189, 248, 0.1)', border: '1px solid rgba(56, 189, 248, 0.3)',
+        padding: '12px 20px', borderRadius: '8px', margin: '16px 24px 0 24px',
+        color: '#38BDF8', fontSize: '13px', fontWeight: 500
+      }}>
+        <WarningIcon />
+        <span><strong>Bluetooth Read-Only:</strong> Windows blocks BLE configuration writes. Connect the mouse with USB or its 2.4G dongle to change settings.</span>
+      </div>
+    );
+  }
   return (
     <div style={{
       display: 'flex',
