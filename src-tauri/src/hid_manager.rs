@@ -24,6 +24,9 @@ pub struct HidManager {
     api: Arc<Mutex<Option<HidApi>>>,
     probe_lock: Arc<Mutex<()>>,
     pub status: Arc<Mutex<DeviceStatus>>,
+    /// Rolling packet sequence number, shared across all commands (the
+    /// vendor webapp keeps one global counter).
+    seq_counter: Mutex<SeqCounter>,
 }
 
 impl HidManager {
@@ -39,6 +42,7 @@ impl HidManager {
             api: Arc::new(Mutex::new(api)),
             probe_lock: Arc::new(Mutex::new(())),
             status: Arc::new(Mutex::new(DeviceStatus::default())),
+            seq_counter: Mutex::new(SeqCounter::new()),
         }
     }
 
@@ -107,10 +111,18 @@ impl HidManager {
 
     pub fn send_command(&self, cmd_id: u8, action_id: u8, data: &[u8]) -> Result<bool, String> {
         if let Some(device) = self.scan_and_connect() {
-            let mut counter = SeqCounter::new();
+            // The device expects every configuration command as a feature
+            // report with HID report ID 0x06; the command id lives inside the
+            // payload at byte 0. This mirrors the vendor webapp exactly:
+            // sendFeatureReport(6, [cmd, seq, action, ... checksum@3 ...]).
+            const CONFIG_REPORT_ID: u8 = 6;
+            let mut counter = self.seq_counter.lock().unwrap();
             let packet = create_command_packet(&mut counter, cmd_id, action_id, data, 255);
+            let mut buffer = Vec::with_capacity(packet.len() + 1);
+            buffer.push(CONFIG_REPORT_ID);
+            buffer.extend_from_slice(&packet);
             device
-                .send_feature_report(&packet)
+                .send_feature_report(&buffer)
                 .map(|_| true)
                 .map_err(|e| format!("HID write failed: {e}"))
         } else {
