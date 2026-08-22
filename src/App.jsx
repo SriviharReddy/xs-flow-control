@@ -59,6 +59,13 @@ export default function App() {
     close_to_tray: true,
   });
 
+  // Load persisted app preferences from the backend on startup.
+  useEffect(() => {
+    invokeTauri('get_app_config').then((cfg) => {
+      if (cfg && typeof cfg.close_to_tray === 'boolean') setConfig(cfg);
+    });
+  }, []);
+
   const [buttons, setButtons] = useState({
     button1: { name: 'Left Click', code: [16, 1, 0] },
     button2: { name: 'Right Click', code: [16, 2, 0] },

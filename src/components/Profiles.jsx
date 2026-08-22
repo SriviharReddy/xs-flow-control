@@ -1,13 +1,37 @@
 import React, { useState } from 'react';
 import { Save, Cpu } from 'lucide-react';
 
-export default function Profiles({ onFlashHardware, isConnected = true, readOnly = false, onAttemptChange }) {
-  const [profileName, setProfileName] = useState('Default Executive');
-  const [savedProfiles, setSavedProfiles] = useState([
+const PROFILES_STORAGE_KEY = 'xsflow_saved_profiles';
+
+const loadProfiles = () => {
+  try {
+    const raw = window.localStorage.getItem(PROFILES_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {
+    // corrupted storage falls through to defaults
+  }
+  return [
     { id: '1', name: 'Default Executive', created: '2026-07-20' },
     { id: '2', name: 'Precision CAD / Design', created: '2026-07-20' },
     { id: '3', name: 'Fast Productivity', created: '2026-07-20' },
-  ]);
+  ];
+};
+
+export default function Profiles({ onFlashHardware, isConnected = true, readOnly = false, onAttemptChange }) {
+  const [profileName, setProfileName] = useState('Default Executive');
+  const [savedProfiles, setSavedProfiles] = useState(loadProfiles);
+
+  const persistProfiles = (profiles) => {
+    setSavedProfiles(profiles);
+    try {
+      window.localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(profiles));
+    } catch {
+      // storage unavailable (private mode etc.) — keep in-memory only
+    }
+  };
 
   return (
     <div
@@ -51,7 +75,8 @@ export default function Profiles({ onFlashHardware, isConnected = true, readOnly
           <button
             onClick={() => {
               if (profileName.trim()) {
-                setSavedProfiles([...savedProfiles, { id: String(Date.now()), name: profileName, created: new Date().toISOString().split('T')[0] }]);
+                persistProfiles([...savedProfiles, { id: String(Date.now()), name: profileName, created: new Date().toISOString().split('T')[0] }]);
+                setProfileName('');
               }
             }}
             style={{

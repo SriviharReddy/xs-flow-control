@@ -20,6 +20,11 @@ fn get_device_status(state: tauri::State<'_, Arc<HidManager>>) -> DeviceStatus {
 }
 
 #[tauri::command]
+fn get_app_config(app: tauri::AppHandle) -> AppConfig {
+    load_config(&app)
+}
+
+#[tauri::command]
 fn send_mouse_command(
     state: tauri::State<'_, Arc<HidManager>>,
     cmd_id: u8,
@@ -33,8 +38,8 @@ fn send_mouse_command(
 }
 
 #[tauri::command]
-fn update_app_config(cfg: AppConfig) -> Result<bool, String> {
-    save_config(&cfg)?;
+fn update_app_config(app: tauri::AppHandle, cfg: AppConfig) -> Result<bool, String> {
+    save_config(&app, &cfg)?;
     Ok(true)
 }
 
@@ -46,7 +51,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_device_status,
             send_mouse_command,
-            update_app_config
+            update_app_config,
+            get_app_config
         ])
         .setup(|app| {
             let show_item = MenuItemBuilder::with_id("show", "Show").build(app)?;
@@ -94,7 +100,7 @@ fn main() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                let cfg = load_config();
+                let cfg = load_config(window.app_handle());
                 if cfg.close_to_tray {
                     let _ = window.hide();
                     api.prevent_close();
