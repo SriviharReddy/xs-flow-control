@@ -104,7 +104,19 @@ export default function App() {
       ...prev,
       [buttonId]: { name: action.label, code: action.code }
     }));
-        await invokeTauri('send_mouse_command', { cmdId: 2, payload: [1, ...action.code] });
+        await invokeTauri('send_mouse_command', { cmdId: 2, actionId: 1, data: [...action.code] });
+  };
+
+  const POLLING_RATE_CODES = { 125: 0, 250: 1, 500: 2, 1000: 3 };
+
+  const handleUpdatePollingRate = async (rate) => {
+    if (!canConfigure) {
+      if (status.connected) triggerReadOnlyNotice();
+      else triggerDisconnectedNotice();
+      return;
+    }
+    setStatus(prev => ({ ...prev, polling_rate: rate }));
+    await invokeTauri('send_mouse_command', { cmdId: 4, actionId: 1, data: [POLLING_RATE_CODES[rate]] });
   };
 
   const handleUpdateDpi = async (newSettings) => {
@@ -116,7 +128,7 @@ export default function App() {
     setStatus(newSettings);
     const dpiLow = newSettings.current_dpi & 0xFF;
     const dpiHigh = (newSettings.current_dpi >> 8) & 0xFF;
-    await invokeTauri('send_mouse_command', { cmdId: 1, payload: [1, dpiLow, dpiHigh, 3, newSettings.lod] });
+    await invokeTauri('send_mouse_command', { cmdId: 1, actionId: 1, data: [dpiLow, dpiHigh, 3, newSettings.lod] });
   };
 
   const handleFlashHardware = async (profile) => {
@@ -164,6 +176,7 @@ export default function App() {
             <PointAndScroll
               dpiSettings={status}
               onUpdateDpi={handleUpdateDpi}
+              onUpdatePollingRate={handleUpdatePollingRate}
               isConnected={status.connected}
               readOnly={!status.writable}
               onAttemptChange={status.connected ? triggerReadOnlyNotice : triggerDisconnectedNotice}

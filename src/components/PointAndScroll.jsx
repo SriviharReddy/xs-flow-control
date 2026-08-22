@@ -10,7 +10,7 @@ const DEFAULT_STAGES = [
   { level: 7, dpi: 8000, color: '#FFFFFF', enabled: true }
 ];
 
-export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, isConnected = true, readOnly = false, onAttemptChange }) {
+export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, onUpdatePollingRate, isConnected = true, readOnly = false, onAttemptChange }) {
   const isReadOnly = readOnly || Boolean(dpiSettings.connected && !dpiSettings.writable);
   const isBT = isReadOnly;
   const [totalStages, setTotalStages] = useState(7);
@@ -273,7 +273,12 @@ export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, isConnec
                 onClick={() => {
                   if (!isDisabled) {
                     setPolling(p.val);
-                    triggerUpdate({ polling_rate: p.val });
+                    if (onUpdatePollingRate) {
+                      // Polling rate uses its own dedicated device command.
+                      onUpdatePollingRate(p.val);
+                    } else if (onUpdateDpi) {
+                      triggerUpdate({ polling_rate: p.val });
+                    }
                   }
                 }}
                 style={{

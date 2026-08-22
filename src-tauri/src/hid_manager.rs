@@ -105,10 +105,10 @@ impl HidManager {
         status
     }
 
-    pub fn send_command(&self, cmd_id: u8, payload: &[u8]) -> Result<bool, String> {
+    pub fn send_command(&self, cmd_id: u8, action_id: u8, data: &[u8]) -> Result<bool, String> {
         if let Some(device) = self.scan_and_connect() {
             let mut counter = SeqCounter::new();
-            let packet = create_command_packet(&mut counter, cmd_id, payload.first().copied().unwrap_or(1), &payload[1..], 255);
+            let packet = create_command_packet(&mut counter, cmd_id, action_id, data, 255);
             device
                 .send_feature_report(&packet)
                 .map(|_| true)
