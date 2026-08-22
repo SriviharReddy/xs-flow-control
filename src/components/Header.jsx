@@ -179,7 +179,7 @@ export default function Header({ status, activeTab, setActiveTab }) {
           fontWeight: 700,
           color: status?.connected ? 'var(--text-primary)' : 'var(--text-secondary)'
         }}>
-          <span>{status?.connected ? `${status?.battery_level ?? 100}%` : '--'}</span>
+          <span>{status?.connected && status?.has_battery ? `${status?.battery_level ?? 0}%` : '--'}</span>
           <span style={{ color: status?.connected ? 'var(--accent-logi-teal)' : 'var(--text-secondary)' }}>⚡</span>
         </div>
       </div>

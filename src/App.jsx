@@ -31,6 +31,7 @@ export default function App() {
     connected: false,
     connection_mode: 'Disconnected',
     writable: false,
+    has_battery: false,
     battery_level: 0,
     battery_status: 0,
     current_level: 1,
@@ -128,7 +129,6 @@ export default function App() {
 
       {/* Main Content Stage */}
       <main className="main-stage">
-        {status.connected && !status.writable && <DisconnectedBanner readOnly />}
         {status.connected && !status.writable && <DisconnectedBanner readOnly />}
         {!status.connected && <DisconnectedBanner />}
 

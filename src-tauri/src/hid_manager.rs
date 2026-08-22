@@ -1,5 +1,23 @@
-use std::sync::{Arc, Mutex};
+use std::{sync::{Arc, Mutex}, time::{Duration, Instant}};
+
 use hidapi::{HidApi, HidDevice};
+use windows::core::PCWSTR;
+use windows::Win32::Devices::DeviceAndDriverInstallation::{
+    SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW,
+    SetupDiGetDeviceInterfaceDetailW, DIGCF_DEVICEINTERFACE, DIGCF_PRESENT,
+    SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W,
+};
+use windows::Win32::Devices::HumanInterfaceDevice::{
+    HidD_FreePreparsedData, HidD_GetFeature, HidD_GetHidGuid, HidD_GetPreparsedData, HidP_GetCaps,
+    HIDP_CAPS, PHIDP_PREPARSED_DATA,
+};
+use windows::Win32::Foundation::{CloseHandle, GENERIC_READ, GENERIC_WRITE, WAIT_OBJECT_0};
+use windows::Win32::Storage::FileSystem::{
+    CreateFileW, FILE_FLAG_OVERLAPPED, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+};
+use windows::Win32::System::IO::{CancelIo, GetOverlappedResult, OVERLAPPED};
+use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
+
 use crate::protocol::{create_command_packet, DeviceStatus, SeqCounter, VID, PID_BLE, PID_USB, PID_WIRELESS};
 
 pub struct HidManager {
@@ -23,7 +41,6 @@ impl HidManager {
     }
 
     pub fn scan_and_connect(&self) -> Option<HidDevice> {
-        self.set_disconnected();
         let mut guard = self.api.lock().unwrap();
         if let Some(ref mut api) = *guard {
             let _ = api.refresh_devices();
@@ -44,17 +61,13 @@ impl HidManager {
                         st.connected = true;
                         st.connection_mode = mode;
                         st.writable = dev.product_id() != PID_BLE;
+                        st.has_battery = false;
                         return Some(device);
                     }
                 }
             }
         }
         None
-    }
-
-    fn set_disconnected(&self) {
-        let mut status = self.status.lock().unwrap();
-        *status = DeviceStatus::default();
     }
 
     pub fn refresh_status(&self) -> DeviceStatus {
@@ -65,6 +78,7 @@ impl HidManager {
                 .as_deref()
                 .and_then(crate::hid_manager::parse_status_report)
             {
+                status.has_battery = true;
                 status.current_level = parsed.dpi_level;
                 status.polling_rate = parsed.polling_rate;
                 status.battery_level = parsed.battery_level;
@@ -94,11 +108,128 @@ impl HidManager {
 
 /// Read the one-shot status report from a fresh BLE status collection.
 pub fn query_verified_status(device: &HidDevice) -> Option<Vec<u8>> {
+    if let Some(report) = unsafe { read_report4_fresh() } {
+        return Some(report);
+    }
     let mut report = [0u8; 32];
     report[0] = 5;
     device.get_feature_report(&mut report).ok()?;
     device.read_timeout(&mut report[1..], 1500).ok().filter(|count| *count >= 9)?;
     (report[1] == 4).then(|| report[..9].to_vec())
+}
+
+fn hid_interface_paths() -> Vec<(String, u16)> {
+    unsafe {
+        let guid = HidD_GetHidGuid();
+        let Ok(dev_info) = SetupDiGetClassDevsW(
+            Some(&guid),
+            None,
+            None,
+            DIGCF_PRESENT | DIGCF_DEVICEINTERFACE,
+        ) else {
+            return Vec::new();
+        };
+        let mut paths = Vec::new();
+        for index in 0..256u32 {
+            let mut interface_data = SP_DEVICE_INTERFACE_DATA::default();
+            interface_data.cbSize = std::mem::size_of::<SP_DEVICE_INTERFACE_DATA>() as u32;
+            if SetupDiEnumDeviceInterfaces(dev_info, None, &guid, index, &mut interface_data).is_err() {
+                break;
+            }
+            let mut required = 0u32;
+            let _ = SetupDiGetDeviceInterfaceDetailW(dev_info, &interface_data, None, 0, Some(&mut required), None);
+            if required == 0 { continue; }
+            let words = (required as usize + 3) / 4;
+            let mut buffer = vec![0u32; words];
+            let detail = buffer.as_mut_ptr() as *mut SP_DEVICE_INTERFACE_DETAIL_DATA_W;
+            (*detail).cbSize = std::mem::size_of::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>() as u32;
+            if SetupDiGetDeviceInterfaceDetailW(dev_info, &interface_data, Some(detail), required, None, None).is_err() { continue; }
+            let wide = (*detail).DevicePath.as_ptr();
+            let length = (0..).take_while(|&index| *wide.add(index) != 0).count();
+            let path = String::from_utf16_lossy(std::slice::from_raw_parts(wide, length));
+            let lower = path.to_ascii_lowercase();
+            let pid = lower.find("pid_").and_then(|index| u16::from_str_radix(&lower[index + 4..index + 8], 16).ok()).unwrap_or(0);
+            paths.push((path, pid));
+        }
+        let _ = SetupDiDestroyDeviceInfoList(dev_info);
+        paths
+    }
+}
+
+unsafe fn open_overlapped(path: &str) -> Result<windows::Win32::Foundation::HANDLE, String> {
+    let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
+    CreateFileW(
+        PCWSTR(wide.as_ptr()),
+        (GENERIC_READ | GENERIC_WRITE).0,
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
+        None,
+        OPEN_EXISTING,
+        FILE_FLAG_OVERLAPPED,
+        Some(windows::Win32::Foundation::HANDLE::default()),
+    )
+    .map_err(|error| error.to_string())
+}
+
+unsafe fn collection_has_input_report4(handle: windows::Win32::Foundation::HANDLE) -> bool {
+    let mut preparsed = PHIDP_PREPARSED_DATA(0);
+    if !HidD_GetPreparsedData(handle, &mut preparsed) {
+        return false;
+    }
+    let mut caps = HIDP_CAPS::default();
+    let found = if HidP_GetCaps(preparsed, &mut caps).is_ok() {
+        caps.InputReportByteLength > 1
+    } else {
+        false
+    };
+    let _ = HidD_FreePreparsedData(preparsed);
+    found
+}
+
+unsafe fn read_report4_fresh() -> Option<Vec<u8>> {
+    for (path, product_id) in hid_interface_paths() {
+        if product_id != PID_BLE || !lower(&path).contains("&col01#") && !lower(&path).contains("mi_") {
+            continue;
+        }
+        let Ok(handle) = open_overlapped(&path) else { continue };
+        if !collection_has_input_report4(handle) {
+            let _ = CloseHandle(handle);
+            continue;
+        }
+        let event = CreateEventW(None, true, false, PCWSTR::null()).ok()?;
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut triggered = false;
+        while Instant::now() < deadline {
+            let mut report = [0u8; 32];
+            let mut overlapped = OVERLAPPED::default();
+            overlapped.hEvent = event;
+            let _ = windows::Win32::Storage::FileSystem::ReadFile(handle, Some(&mut report), None, Some(&mut overlapped));
+            if !triggered {
+                let mut feature = [0u8; 32];
+                feature[0] = 5;
+                HidD_GetFeature(handle, feature.as_mut_ptr() as _, feature.len() as _);
+                triggered = true;
+            }
+            if WaitForSingleObject(event, remaining_ms(deadline)) != WAIT_OBJECT_0 { break; }
+            let mut bytes = 0u32;
+            if GetOverlappedResult(handle, &overlapped, &mut bytes, false).is_err() { break; }
+            if bytes >= 9 && report[0] == 4 && !report[1..bytes as usize].iter().all(|&byte| byte == 0) {
+                CancelIo(handle).ok();
+                CloseHandle(event).ok();
+                CloseHandle(handle).ok();
+                return Some(report[..bytes as usize].to_vec());
+            }
+        }
+        CancelIo(handle).ok();
+        CloseHandle(event).ok();
+        CloseHandle(handle).ok();
+    }
+    None
+}
+
+fn lower(value: &str) -> String { value.to_ascii_lowercase() }
+
+fn remaining_ms(deadline: Instant) -> u32 {
+    deadline.saturating_duration_since(Instant::now()).as_millis().min(u32::MAX as u128) as u32
 }
 
 #[derive(Debug, Clone)]
