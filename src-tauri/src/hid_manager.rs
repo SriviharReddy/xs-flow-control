@@ -69,6 +69,14 @@ impl HidManager {
                 }
             }
         }
+        // No matching device found (or it could not be opened): mark the
+        // mouse as disconnected so the UI stops showing stale state.
+        {
+            let mut st = self.status.lock().unwrap();
+            if st.connected {
+                *st = DeviceStatus::default();
+            }
+        }
         None
     }
 
@@ -313,6 +321,34 @@ mod tests {
 
         assert!(should_probe_interface(good_dongle, PID_WIRELESS));
         assert!(!should_probe_interface(wrong_collection, PID_WIRELESS));
+    }
+
+    #[test]
+    fn status_resets_to_disconnected_when_device_gone() {
+        let manager = HidManager::new();
+        let mut stale = DeviceStatus::default();
+        stale.connected = true;
+        stale.connection_mode = "USB".into();
+        stale.writable = true;
+        *manager.status.lock().unwrap() = stale;
+
+        // No real device is present in the test environment, so a scan must
+        // clear the previously cached "connected" state. Skip if a mouse is
+        // actually plugged in.
+        manager.scan_and_connect();
+        let status = manager.status.lock().unwrap().clone();
+        let device_present = manager.api.lock().unwrap().as_ref()
+            .map(|api| api.device_list().any(|d| {
+                d.vendor_id() == crate::protocol::VID
+                    && [crate::protocol::PID_BLE, crate::protocol::PID_USB, crate::protocol::PID_WIRELESS]
+                        .contains(&d.product_id())
+            }))
+            .unwrap_or(false);
+        if !device_present {
+            assert!(!status.connected);
+            assert_eq!(status.connection_mode, "Disconnected");
+            assert!(!status.writable);
+        }
     }
 
     #[test]
