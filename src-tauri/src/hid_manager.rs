@@ -187,8 +187,8 @@ unsafe fn collection_has_input_report4(handle: windows::Win32::Foundation::HANDL
 
 unsafe fn read_report4_fresh() -> Option<Vec<u8>> {
     for (path, product_id) in hid_interface_paths() {
-        if product_id != PID_BLE || !lower(&path).contains("&col01#") && !lower(&path).contains("mi_") {
-            continue;
+    if !matches!(product_id, PID_BLE | PID_USB | PID_WIRELESS) {
+        continue;
         }
         let Ok(handle) = open_overlapped(&path) else { continue };
         if !collection_has_input_report4(handle) {
@@ -226,8 +226,6 @@ unsafe fn read_report4_fresh() -> Option<Vec<u8>> {
     None
 }
 
-fn lower(value: &str) -> String { value.to_ascii_lowercase() }
-
 fn remaining_ms(deadline: Instant) -> u32 {
     deadline.saturating_duration_since(Instant::now()).as_millis().min(u32::MAX as u128) as u32
 }
@@ -256,6 +254,7 @@ pub fn parse_status_report(report: &[u8]) -> Option<ParsedStatus> {
             1 => 250,
             2 => 500,
             3 => 1000,
+            4 => 1000,
             value => value as u16,
         },
         battery_level: status[3].min(100),
@@ -297,5 +296,11 @@ mod tests {
 
         let parsed = parse_status_report(&[4, 1, 3, 4, 40, 0, 0, 0, 3]).unwrap();
         assert_eq!(parsed.sensor_name, "PAW3220");
+
+        let dongle = parse_status_report(&[4, 1, 4, 4, 80, 0, 0, 0, 32]).unwrap();
+        assert_eq!(dongle.dpi_level, 4);
+        assert_eq!(dongle.polling_rate, 1000);
+        assert_eq!(dongle.battery_level, 80);
+        assert_eq!(dongle.sensor_name, "PAW3220");
     }
 }
