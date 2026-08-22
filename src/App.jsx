@@ -53,6 +53,8 @@ export default function App() {
     setToastMessage('🔒 Bluetooth is read-only — connect via USB or the 2.4G dongle to change settings.');
   };
 
+  const closeToast = React.useCallback(() => setToastMessage(null), []);
+
   const canConfigure = Boolean(status.connected && status.writable);
 
   const [config, setConfig] = useState({
@@ -222,7 +224,7 @@ export default function App() {
       </main>
 
       {toastMessage && (
-        <Toast message={toastMessage} onClose={() => setToastMessage(null)} />
+        <Toast key={toastMessage} message={toastMessage} onClose={closeToast} />
       )}
     </div>
   );

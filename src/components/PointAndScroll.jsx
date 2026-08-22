@@ -27,15 +27,14 @@ export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, onUpdate
 
 
 
-  // Bluetooth mode guard: cap polling rate at 250Hz max
+  // Bluetooth mode guard: cap polling rate display at 250Hz max.
+  // Clamped locally only — writes are blocked in BT mode anyway, so there is
+  // no point issuing a device command (which also caused an update loop).
   useEffect(() => {
     if (isBT && polling > 250) {
       setPolling(250);
-      if (onUpdateDpi) {
-        onUpdateDpi({ ...dpiSettings, polling_rate: 250 });
-      }
     }
-  }, [isBT, polling, dpiSettings, onUpdateDpi]);
+  }, [isBT, polling]);
 
   const currentActiveStage = stages[activeStageIdx] || stages[0];
   const currentEditStage = stages[selectedEditIdx] || stages[0];
