@@ -22,6 +22,7 @@ use crate::protocol::{create_command_packet, DeviceStatus, SeqCounter, VID, PID_
 
 pub struct HidManager {
     api: Arc<Mutex<Option<HidApi>>>,
+    probe_lock: Arc<Mutex<()>>,
     pub status: Arc<Mutex<DeviceStatus>>,
 }
 
@@ -36,6 +37,7 @@ impl HidManager {
         };
         Self {
             api: Arc::new(Mutex::new(api)),
+            probe_lock: Arc::new(Mutex::new(())),
             status: Arc::new(Mutex::new(DeviceStatus::default())),
         }
     }
@@ -71,6 +73,9 @@ impl HidManager {
     }
 
     pub fn refresh_status(&self) -> DeviceStatus {
+        let Ok(_probe_guard) = self.probe_lock.try_lock() else {
+            return self.status.lock().unwrap().clone();
+        };
         let device = self.scan_and_connect();
         let mut status = self.status.lock().unwrap().clone();
         if let Some(device) = device.as_ref() {
@@ -108,14 +113,16 @@ impl HidManager {
 
 /// Read the one-shot status report from a fresh BLE status collection.
 pub fn query_verified_status(device: &HidDevice) -> Option<Vec<u8>> {
-    if let Some(report) = unsafe { read_report4_fresh() } {
-        return Some(report);
+    match unsafe { read_report4_fresh() } {
+        Some(report) => Some(report),
+        None => {
+            let mut report = [0u8; 32];
+            report[0] = 5;
+            device.get_feature_report(&mut report).ok()?;
+            device.read_timeout(&mut report[1..], 1500).ok().filter(|count| *count >= 9)?;
+            (report[1] == 4).then(|| report[..9].to_vec())
+        }
     }
-    let mut report = [0u8; 32];
-    report[0] = 5;
-    device.get_feature_report(&mut report).ok()?;
-    device.read_timeout(&mut report[1..], 1500).ok().filter(|count| *count >= 9)?;
-    (report[1] == 4).then(|| report[..9].to_vec())
 }
 
 fn hid_interface_paths() -> Vec<(String, u16)> {
@@ -175,20 +182,27 @@ unsafe fn collection_has_input_report4(handle: windows::Win32::Foundation::HANDL
     if !HidD_GetPreparsedData(handle, &mut preparsed) {
         return false;
     }
+    defer_free_preparsed(preparsed);
     let mut caps = HIDP_CAPS::default();
-    let found = if HidP_GetCaps(preparsed, &mut caps).is_ok() {
-        caps.InputReportByteLength > 1
-    } else {
-        false
-    };
-    let _ = HidD_FreePreparsedData(preparsed);
-    found
+    HidP_GetCaps(preparsed, &mut caps).is_ok() && caps.InputReportByteLength == 9
+}
+
+unsafe fn defer_free_preparsed(preparsed: PHIDP_PREPARSED_DATA) -> PreparsedGuard {
+    PreparsedGuard(preparsed)
+}
+
+struct PreparsedGuard(PHIDP_PREPARSED_DATA);
+
+impl Drop for PreparsedGuard {
+    fn drop(&mut self) {
+        unsafe { let _ = HidD_FreePreparsedData(self.0); }
+    }
 }
 
 unsafe fn read_report4_fresh() -> Option<Vec<u8>> {
     for (path, product_id) in hid_interface_paths() {
-    if !matches!(product_id, PID_BLE | PID_USB | PID_WIRELESS) {
-        continue;
+        if !should_probe_interface(&path, product_id) {
+            continue;
         }
         let Ok(handle) = open_overlapped(&path) else { continue };
         if !collection_has_input_report4(handle) {
@@ -224,6 +238,11 @@ unsafe fn read_report4_fresh() -> Option<Vec<u8>> {
         CloseHandle(handle).ok();
     }
     None
+}
+
+fn should_probe_interface(path: &str, product_id: u16) -> bool {
+    matches!(product_id, PID_BLE | PID_USB | PID_WIRELESS)
+        && path.to_ascii_lowercase().contains("mi_01&col04#")
 }
 
 fn remaining_ms(deadline: Instant) -> u32 {
@@ -287,6 +306,34 @@ mod tests {
         assert!(!status.writable);
     }
 
+    #[test]
+    fn probes_only_verified_status_collection() {
+        let good_dongle = r"\\?\hid#vid_04f3&pid_026f&mi_01&col04#a1b2c3#{guid}";
+        let wrong_collection = r"\\?\hid#vid_04f3&pid_026f&mi_01&col01#a1b2c3#{guid}";
+
+        assert!(should_probe_interface(good_dongle, PID_WIRELESS));
+        assert!(!should_probe_interface(wrong_collection, PID_WIRELESS));
+    }
+
+    #[test]
+    fn overlapping_status_refresh_returns_cached_status_without_probing() {
+        let manager = HidManager::new();
+        let mut expected = DeviceStatus::default();
+        expected.connected = true;
+        expected.connection_mode = "2.4G".into();
+        expected.writable = true;
+        expected.has_battery = true;
+        expected.battery_level = 80;
+        *manager.status.lock().unwrap() = expected.clone();
+
+        let _probe_guard = manager.probe_lock.lock().unwrap();
+        let started = Instant::now();
+        let status = manager.refresh_status();
+
+        assert_eq!(status.connection_mode, "2.4G");
+        assert_eq!(status.battery_level, 80);
+        assert!(started.elapsed() < Duration::from_millis(100));
+    }
     #[test]
     fn verified_protocol_packet_and_status_parse() {
         let mut counter = SeqCounter::new();

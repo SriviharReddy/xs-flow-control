@@ -73,13 +73,20 @@ export default function App() {
   });
 
   useEffect(() => {
+    let polling = false;
+    let timer = null;
     const pollConnection = async () => {
+      if (polling) return;
+      polling = true;
       const res = await invokeTauri('get_device_status');
       if (res) setStatus(prev => ({ ...prev, ...res }));
+      polling = false;
+      timer = setTimeout(pollConnection, 2000);
     };
     pollConnection();
-    const timer = setInterval(pollConnection, 2000);
-    return () => clearInterval(timer);
+    return () => {
+      clearTimeout(timer);
+    };
   }, []);
 
   const handleSelectButton = (id) => {
