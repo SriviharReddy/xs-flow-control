@@ -270,8 +270,14 @@ pub struct ParsedStatus {
 
 pub fn parse_status_report(report: &[u8]) -> Option<ParsedStatus> {
     let status = report.strip_prefix(&[4])?;
+    // Byte layout: [reportId, dpiLevel, pollingRate, battery, batteryStatus,
+    // lightMode, ?, (sensorType)] — the sensor byte is only present on the
+    // longer (dongle) variant.
+    if status.len() < 8 {
+        return None;
+    }
     let sensor_index = if status.len() >= 9 { 8 } else { 7 };
-    if status.len() < 8 || status[..status.len().max(sensor_index + 1)].iter().all(|&byte| byte == 0) {
+    if status.iter().all(|&byte| byte == 0) {
         return None;
     }
     Some(ParsedStatus {
@@ -280,9 +286,8 @@ pub fn parse_status_report(report: &[u8]) -> Option<ParsedStatus> {
             0 => 125,
             1 => 250,
             2 => 500,
-            3 => 1000,
-            4 => 1000,
-            value => value as u16,
+            3 | 4 => 1000,
+            _ => return None, // unknown rate code — don't display garbage
         },
         battery_level: status[3].min(100),
         battery_status: status[4],
