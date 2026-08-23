@@ -241,43 +241,61 @@ impl Drop for PreparsedGuard {
     }
 }
 
+struct HandleGuard(windows::Win32::Foundation::HANDLE);
+
+impl Drop for HandleGuard {
+    fn drop(&mut self) {
+        if !self.0.is_invalid() {
+            unsafe {
+                let _ = CloseHandle(self.0);
+            }
+        }
+    }
+}
+
 unsafe fn read_report4_fresh() -> Option<Vec<u8>> {
     for (path, product_id) in hid_interface_paths() {
         if !should_probe_interface(&path, product_id) {
             continue;
         }
         let Ok(handle) = open_overlapped(&path) else { continue };
+        let _handle_guard = HandleGuard(handle);
         if !collection_has_input_report4(handle) {
-            let _ = CloseHandle(handle);
             continue;
         }
-        let event = CreateEventW(None, true, false, PCWSTR::null()).ok()?;
+        let Ok(event) = CreateEventW(None, true, false, PCWSTR::null()) else {
+            continue;
+        };
+        let _event_guard = HandleGuard(event);
+
         let deadline = Instant::now() + Duration::from_secs(2);
-        let mut triggered = false;
-        while Instant::now() < deadline {
-            let mut report = [0u8; 32];
-            let mut overlapped = OVERLAPPED::default();
-            overlapped.hEvent = event;
-            let _ = windows::Win32::Storage::FileSystem::ReadFile(handle, Some(&mut report), None, Some(&mut overlapped));
-            if !triggered {
-                let mut feature = [0u8; 32];
-                feature[0] = 5;
-                HidD_GetFeature(handle, feature.as_mut_ptr() as _, feature.len() as _);
-                triggered = true;
-            }
-            if WaitForSingleObject(event, remaining_ms(deadline)) != WAIT_OBJECT_0 { break; }
+        let mut report = [0u8; 32];
+        let mut overlapped = OVERLAPPED::default();
+        overlapped.hEvent = event;
+
+        let _ = windows::Win32::Storage::FileSystem::ReadFile(
+            handle,
+            Some(&mut report),
+            None,
+            Some(&mut overlapped),
+        );
+
+        let mut feature = [0u8; 32];
+        feature[0] = 5;
+        HidD_GetFeature(handle, feature.as_mut_ptr() as _, feature.len() as _);
+
+        if WaitForSingleObject(event, remaining_ms(deadline)) == WAIT_OBJECT_0 {
             let mut bytes = 0u32;
-            if GetOverlappedResult(handle, &overlapped, &mut bytes, false).is_err() { break; }
-            if bytes >= 9 && report[0] == 4 && !report[1..bytes as usize].iter().all(|&byte| byte == 0) {
-                CancelIo(handle).ok();
-                CloseHandle(event).ok();
-                CloseHandle(handle).ok();
+            if GetOverlappedResult(handle, &overlapped, &mut bytes, false).is_ok()
+                && bytes >= 9
+                && report[0] == 4
+                && !report[1..bytes as usize].iter().all(|&byte| byte == 0)
+            {
+                let _ = CancelIo(handle);
                 return Some(report[..bytes as usize].to_vec());
             }
         }
-        CancelIo(handle).ok();
-        CloseHandle(event).ok();
-        CloseHandle(handle).ok();
+        let _ = CancelIo(handle);
     }
     None
 }
