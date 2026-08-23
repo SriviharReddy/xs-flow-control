@@ -322,9 +322,9 @@ pub struct ParsedStatus {
 
 pub fn parse_status_report(report: &[u8]) -> Option<ParsedStatus> {
     let status = report.strip_prefix(&[4])?;
-    // Byte layout: [reportId, dpiLevel, pollingRate, battery, batteryStatus,
-    // lightMode, ?, (sensorType)] — the sensor byte is only present on the
-    // longer (dongle) variant.
+    // Byte layout: [reportId, ?, dpiLevel, pollingRate, battery,
+    // batteryStatus, lightMode, ?, (sensorType)] — the sensor byte is only
+    // present on the longer (dongle) variant.
     if status.len() < 8 {
         return None;
     }
@@ -334,11 +334,13 @@ pub fn parse_status_report(report: &[u8]) -> Option<ParsedStatus> {
     }
     Some(ParsedStatus {
         dpi_level: status[1],
+        // Same bitmask encoding the device accepts on cmd 4 (per the vendor
+        // DeviceView bundle): 1=1000Hz, 2=500Hz, 4=250Hz, 8=125Hz.
         polling_rate: match status[2] {
-            0 => 125,
-            1 => 250,
+            1 => 1000,
             2 => 500,
-            3 | 4 => 1000,
+            4 => 250,
+            8 => 125,
             _ => return None, // unknown rate code — don't display garbage
         },
         battery_level: status[3].min(100),
@@ -434,10 +436,11 @@ mod tests {
         assert_eq!(packet.len(), 31);
         assert_eq!(packet[3], 14);
 
-        let parsed = parse_status_report(&[4, 1, 3, 4, 40, 0, 0, 0, 3]).unwrap();
+        // Layout: [4, ?, dpiLevel, rateCode, battery, ...].
+        let parsed = parse_status_report(&[4, 1, 2, 2, 40, 0, 0, 0, 3]).unwrap();
         assert_eq!(parsed.sensor_name, "PAW3220");
 
-        let dongle = parse_status_report(&[4, 1, 4, 4, 80, 0, 0, 0, 32]).unwrap();
+        let dongle = parse_status_report(&[4, 1, 4, 1, 80, 0, 0, 0, 32]).unwrap();
         assert_eq!(dongle.dpi_level, 4);
         assert_eq!(dongle.polling_rate, 1000);
         assert_eq!(dongle.battery_level, 80);
@@ -445,11 +448,18 @@ mod tests {
     }
 
     #[test]
+    fn unknown_polling_rate_code_is_rejected() {
+        // Sequential codes from the old guess (e.g. 3) must not parse.
+        assert!(parse_status_report(&[4, 1, 9, 3, 80, 0, 0, 0, 32]).is_none());
+        assert!(parse_status_report(&[4, 1, 9, 0, 80, 0, 0, 0, 32]).is_none());
+    }
+
+    #[test]
     fn fallback_status_slice_parses_correctly() {
         let mut raw_buf = [0u8; 32];
         raw_buf[0] = 5; // trigger byte
         // Simulated input report read into raw_buf[1..]
-        let input_report = [4, 1, 3, 4, 90, 0, 0, 0, 3];
+        let input_report = [4, 1, 2, 2, 90, 0, 0, 0, 3];
         raw_buf[1..1 + input_report.len()].copy_from_slice(&input_report);
         let count = input_report.len();
 
