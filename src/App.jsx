@@ -82,18 +82,17 @@ export default function App() {
   });
 
   useEffect(() => {
-    let polling = false;
+    let cancelled = false;
     let timer = null;
     const pollConnection = async () => {
-      if (polling) return;
-      polling = true;
       const res = await invokeTauri('get_device_status');
+      if (cancelled) return;
       if (res) setStatus(prev => ({ ...prev, ...res }));
-      polling = false;
       timer = setTimeout(pollConnection, 2000);
     };
     pollConnection();
     return () => {
+      cancelled = true;
       clearTimeout(timer);
     };
   }, []);
