@@ -188,8 +188,10 @@ fn hid_interface_paths() -> Vec<(String, u16)> {
             let mut required = 0u32;
             let _ = SetupDiGetDeviceInterfaceDetailW(dev_info, &interface_data, None, 0, Some(&mut required), None);
             if required == 0 { continue; }
-            let words = (required as usize + 3) / 4;
-            let mut buffer = vec![0u32; words];
+            // u64 elements guarantee 8-byte alignment for the struct's
+            // pointer field on x64 (a Vec<u32> buffer would be UB).
+            let words = (required as usize + 7) / 8;
+            let mut buffer = vec![0u64; words];
             let detail = buffer.as_mut_ptr() as *mut SP_DEVICE_INTERFACE_DETAIL_DATA_W;
             (*detail).cbSize = std::mem::size_of::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>() as u32;
             if SetupDiGetDeviceInterfaceDetailW(dev_info, &interface_data, Some(detail), required, None, None).is_err() { continue; }
