@@ -50,26 +50,44 @@ impl HidManager {
         let mut guard = self.api.lock().unwrap();
         if let Some(ref mut api) = *guard {
             let _ = api.refresh_devices();
-            for dev in api.device_list() {
-                if dev.vendor_id() == VID {
-                    let mode = if dev.product_id() == PID_BLE {
-                        "BT".to_string()
-                    } else if dev.product_id() == PID_USB {
-                        "USB".to_string()
-                    } else if dev.product_id() == PID_WIRELESS {
-                        "2.4G".to_string()
-                    } else {
-                        "Unknown".to_string()
-                    };
+            let mut devices: Vec<_> = api
+                .device_list()
+                .filter(|dev| {
+                    dev.vendor_id() == VID
+                        && [PID_BLE, PID_USB, PID_WIRELESS].contains(&dev.product_id())
+                })
+                .collect();
 
-                    if let Ok(device) = dev.open_device(api) {
-                        let mut st = self.status.lock().unwrap();
-                        st.connected = true;
-                        st.connection_mode = mode;
-                        st.writable = dev.product_id() != PID_BLE;
-                        st.has_battery = false;
-                        return Some(device);
-                    }
+            // Prioritize the vendor configuration interface (&mi_01&col04)
+            // over standard mouse input endpoints which may lock feature reports on Windows.
+            devices.sort_by_key(|dev| {
+                let path = dev.path().to_string_lossy().to_ascii_lowercase();
+                if path.contains("mi_01") && path.contains("col04") {
+                    0
+                } else if path.contains("mi_01") {
+                    1
+                } else {
+                    2
+                }
+            });
+
+            for dev in devices {
+                let mode = if dev.product_id() == PID_BLE {
+                    "BT".to_string()
+                } else if dev.product_id() == PID_USB {
+                    "USB".to_string()
+                } else if dev.product_id() == PID_WIRELESS {
+                    "2.4G".to_string()
+                } else {
+                    "Unknown".to_string()
+                };
+
+                if let Ok(device) = dev.open_device(api) {
+                    let mut st = self.status.lock().unwrap();
+                    st.connected = true;
+                    st.connection_mode = mode;
+                    st.writable = dev.product_id() != PID_BLE;
+                    return Some(device);
                 }
             }
         }
