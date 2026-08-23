@@ -9,16 +9,14 @@ import DisconnectedBanner from './components/DisconnectedBanner';
 import Toast from './components/Toast';
 import './styles/theme.css';
 
+const isTauri = () => Boolean(window.__TAURI_INTERNALS__ || window.__TAURI__);
+
+// Returns null when running outside Tauri (e.g. plain browser dev mode).
+// Real IPC errors propagate to the caller so failures are never hidden.
 const invokeTauri = async (cmd, args) => {
-  try {
-    if (window.__TAURI_INTERNALS__ || window.__TAURI__) {
-      const { invoke } = await import('@tauri-apps/api/core');
-      return await invoke(cmd, args);
-    }
-  } catch (err) {
-    console.warn(`[Tauri IPC] ${cmd} call skipped in non-Tauri environment:`, err);
-  }
-  return null;
+  if (!isTauri()) return null;
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke(cmd, args);
 };
 
 export default function App() {
@@ -63,9 +61,11 @@ export default function App() {
 
   // Load persisted app preferences from the backend on startup.
   useEffect(() => {
-    invokeTauri('get_app_config').then((cfg) => {
-      if (cfg && typeof cfg.close_to_tray === 'boolean') setConfig(cfg);
-    });
+    invokeTauri('get_app_config')
+      .then((cfg) => {
+        if (cfg && typeof cfg.close_to_tray === 'boolean') setConfig(cfg);
+      })
+      .catch((err) => console.warn('[Tauri IPC] get_app_config failed:', err));
   }, []);
 
   const [buttons, setButtons] = useState({
@@ -85,9 +85,14 @@ export default function App() {
     let cancelled = false;
     let timer = null;
     const pollConnection = async () => {
-      const res = await invokeTauri('get_device_status');
+      try {
+        const res = await invokeTauri('get_device_status');
+        if (cancelled) return;
+        if (res) setStatus(prev => ({ ...prev, ...res }));
+      } catch (err) {
+        console.warn('[Tauri IPC] get_device_status failed:', err);
+      }
       if (cancelled) return;
-      if (res) setStatus(prev => ({ ...prev, ...res }));
       timer = setTimeout(pollConnection, 2000);
     };
     pollConnection();
@@ -113,8 +118,14 @@ export default function App() {
 
   const handleSendCommand = async (cmdId, actionId, data) => {
     if (!ensureConfigurable()) return false;
-    await invokeTauri('send_mouse_command', { cmdId, actionId, data });
-    return true;
+    try {
+      await invokeTauri('send_mouse_command', { cmdId, actionId, data });
+      return true;
+    } catch (err) {
+      console.warn(`[HID] command ${cmdId}/${actionId} failed:`, err);
+      setToastMessage(`⚠️ Failed to apply setting — ${err}`);
+      return false;
+    }
   };
 
   // Button configuration is written as a full map (like the vendor app):
@@ -132,9 +143,10 @@ export default function App() {
 
     setButtons(next);
     // cmd 1, actionId 2: hardware slots 0-8 (buttons 1-9)
-    await invokeTauri('send_mouse_command', { cmdId: 1, actionId: 2, data: first });
+    const ok = await handleSendCommand(1, 2, first);
+    if (!ok) return;
     // cmd 1, actionId 18: hardware slots 9+ (button 10)
-    await invokeTauri('send_mouse_command', { cmdId: 1, actionId: 18, data: second });
+    await handleSendCommand(1, 18, second);
   };
 
   const POLLING_RATE_CODES = { 125: 8, 250: 4, 500: 2, 1000: 1 };
@@ -182,8 +194,8 @@ export default function App() {
   };
 
   const handleFlashHardware = async (profile) => {
-    if (!ensureConfigurable()) return;
-    await invokeTauri('send_mouse_command', { cmdId: 15, actionId: 1, data: [255] });
+    const ok = await handleSendCommand(15, 1, [255]);
+    if (!ok) return;
     alert(`Flashing profile "${profile.name}" directly to mouse EEPROM hardware memory...`);
   };
 
@@ -250,7 +262,11 @@ export default function App() {
               config={config}
               onUpdateConfig={(newCfg) => {
                 setConfig(newCfg);
-                invokeTauri('update_app_config', { cfg: newCfg });
+                invokeTauri('update_app_config', { cfg: newCfg })
+                  .catch((err) => {
+                    console.warn('[Tauri IPC] update_app_config failed:', err);
+                    setToastMessage(`⚠️ Failed to save settings — ${err}`);
+                  });
               }}
             />
           </div>
