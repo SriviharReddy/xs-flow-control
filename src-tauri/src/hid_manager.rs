@@ -139,8 +139,12 @@ pub fn query_verified_status(device: &HidDevice) -> Option<Vec<u8>> {
             let mut report = [0u8; 32];
             report[0] = 5;
             device.get_feature_report(&mut report).ok()?;
-            device.read_timeout(&mut report[1..], 1500).ok().filter(|count| *count >= 9)?;
-            (report[1] == 4).then(|| report[..9].to_vec())
+            let count = device.read_timeout(&mut report[1..], 1500).ok()?;
+            if count >= 9 && report[1] == 4 {
+                Some(report[1..1 + count].to_vec())
+            } else {
+                None
+            }
         }
     }
 }
@@ -402,5 +406,25 @@ mod tests {
         assert_eq!(dongle.polling_rate, 1000);
         assert_eq!(dongle.battery_level, 80);
         assert_eq!(dongle.sensor_name, "PAW3220");
+    }
+
+    #[test]
+    fn fallback_status_slice_parses_correctly() {
+        let mut raw_buf = [0u8; 32];
+        raw_buf[0] = 5; // trigger byte
+        // Simulated input report read into raw_buf[1..]
+        let input_report = [4, 1, 3, 4, 90, 0, 0, 0, 3];
+        raw_buf[1..1 + input_report.len()].copy_from_slice(&input_report);
+        let count = input_report.len();
+
+        let extracted = if count >= 9 && raw_buf[1] == 4 {
+            Some(raw_buf[1..1 + count].to_vec())
+        } else {
+            None
+        };
+
+        let parsed = parse_status_report(extracted.as_deref().unwrap()).unwrap();
+        assert_eq!(parsed.battery_level, 90);
+        assert_eq!(parsed.sensor_name, "PAW3220");
     }
 }
