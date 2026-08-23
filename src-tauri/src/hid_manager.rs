@@ -199,7 +199,10 @@ fn hid_interface_paths() -> Vec<(String, u16)> {
             let length = (0..).take_while(|&index| *wide.add(index) != 0).count();
             let path = String::from_utf16_lossy(std::slice::from_raw_parts(wide, length));
             let lower = path.to_ascii_lowercase();
-            let pid = lower.find("pid_").and_then(|index| u16::from_str_radix(&lower[index + 4..index + 8], 16).ok()).unwrap_or(0);
+            // USB paths use "...&pid_026d...", BLE paths use "...&pid&026d...".
+            let pid = ["pid_", "pid&"].iter().find_map(|key| {
+                lower.find(key).and_then(|index| u16::from_str_radix(&lower[index + 4..index + 8], 16).ok())
+            }).unwrap_or(0);
             paths.push((path, pid));
         }
         let _ = SetupDiDestroyDeviceInfoList(dev_info);
@@ -256,49 +259,125 @@ impl Drop for HandleGuard {
 }
 
 unsafe fn read_report4_fresh() -> Option<Vec<u8>> {
-    for (path, product_id) in hid_interface_paths() {
-        if !should_probe_interface(&path, product_id) {
+    let paths = hid_interface_paths();
+    // USB / 2.4G dongle: one vendor collection (&mi_01&col04) both triggers
+    // the fresh status read (feature report 5) and delivers the input report.
+    for (path, product_id) in &paths {
+        if !should_probe_interface(path, *product_id) {
             continue;
         }
-        let Ok(handle) = open_overlapped(&path) else { continue };
+        let Ok(handle) = open_overlapped(path) else { continue };
         let _handle_guard = HandleGuard(handle);
         if !collection_has_input_report4(handle) {
             continue;
         }
-        let Ok(event) = CreateEventW(None, true, false, PCWSTR::null()) else {
+        if let Some(report) = read_report4_with_trigger(handle, handle) {
+            return Some(report);
+        }
+    }
+    // Bluetooth: the HID-over-GATT topology splits the vendor functions —
+    // col06 carries the feature-report trigger, col05 delivers input reports.
+    let (reader_path, trigger_path) = ble_vendor_paths(&paths);
+    let (Some(reader_path), Some(trigger_path)) = (reader_path, trigger_path) else {
+        return None;
+    };
+    let Ok(reader) = open_overlapped(&reader_path) else { return None };
+    let _reader_guard = HandleGuard(reader);
+    let Ok(trigger) = open_overlapped(&trigger_path) else { return None };
+    let _trigger_guard = HandleGuard(trigger);
+    read_report4_with_trigger(reader, trigger)
+}
+
+/// Find the BLE vendor pair: col05 (input reports) and col06 (feature
+/// trigger). BLE interface paths carry no "mi_XX" segment; collections
+/// appear as "...&colNN#".
+fn ble_vendor_paths(paths: &[(String, u16)]) -> (Option<String>, Option<String>) {
+    let mut reader = None;
+    let mut trigger = None;
+    for (path, product_id) in paths {
+        if *product_id != PID_BLE {
             continue;
-        };
-        let _event_guard = HandleGuard(event);
+        }
+        let lower = path.to_ascii_lowercase();
+        if !lower.contains("pid&") {
+            continue;
+        }
+        if lower.contains("&col05#") {
+            reader.get_or_insert(path.clone());
+        } else if lower.contains("&col06#") {
+            trigger.get_or_insert(path.clone());
+        }
+    }
+    (reader, trigger)
+}
 
-        let deadline = Instant::now() + Duration::from_secs(2);
-        let mut report = [0u8; 32];
-        let mut overlapped = OVERLAPPED::default();
-        overlapped.hEvent = event;
+/// Queue an input-report read on `reader`, poke the status trigger with
+/// feature report 5 on `trigger`, and collect the report that arrives.
+///
+/// Over Bluetooth the mouse idles with a long BLE connection interval, so
+/// the triggered report can take several seconds to be delivered; poke
+/// periodically within an 8s budget before giving up.
+unsafe fn read_report4_with_trigger(
+    reader: windows::Win32::Foundation::HANDLE,
+    trigger: windows::Win32::Foundation::HANDLE,
+) -> Option<Vec<u8>> {
+    let Ok(event) = CreateEventW(None, true, false, PCWSTR::null()) else {
+        return None;
+    };
+    let _event_guard = HandleGuard(event);
 
+    let started = Instant::now();
+    let overall = started + Duration::from_secs(8);
+
+    let mut report = [0u8; 32];
+    let mut overlapped = OVERLAPPED::default();
+    overlapped.hEvent = event;
+
+    unsafe fn queue_read(
+        reader: windows::Win32::Foundation::HANDLE,
+        report: &mut [u8; 32],
+        overlapped: *mut OVERLAPPED,
+    ) {
         let _ = windows::Win32::Storage::FileSystem::ReadFile(
-            handle,
-            Some(&mut report),
+            reader,
+            Some(report),
             None,
-            Some(&mut overlapped),
+            Some(&mut *overlapped),
         );
+    }
+    queue_read(reader, &mut report, &mut overlapped);
 
-        let mut feature = [0u8; 32];
-        feature[0] = 5;
-        HidD_GetFeature(handle, feature.as_mut_ptr() as _, feature.len() as _);
+    let mut feature = [0u8; 33];
+    feature[0] = 5;
+    loop {
+        HidD_GetFeature(trigger, feature.as_mut_ptr() as _, feature.len() as _);
 
-        if WaitForSingleObject(event, remaining_ms(deadline)) == WAIT_OBJECT_0 {
+        let now = Instant::now();
+        if now >= overall {
+            break;
+        }
+        let wait_end = now + Duration::from_millis(2500).min(overall - now);
+        if WaitForSingleObject(event, remaining_ms(wait_end)) == WAIT_OBJECT_0 {
             let mut bytes = 0u32;
-            if GetOverlappedResult(handle, &overlapped, &mut bytes, false).is_ok()
+            if GetOverlappedResult(reader, &overlapped, &mut bytes, false).is_ok()
                 && bytes >= 9
                 && report[0] == 4
                 && !report[1..bytes as usize].iter().all(|&byte| byte == 0)
             {
-                let _ = CancelIo(handle);
+                #[cfg(debug_assertions)]
+                eprintln!("[ble_trigger] report after {:?}", started.elapsed());
+                let _ = CancelIo(reader);
                 return Some(report[..bytes as usize].to_vec());
             }
         }
-        let _ = CancelIo(handle);
+        if Instant::now() >= overall {
+            break;
+        }
+        // Re-arm the read and poke again.
+        let _ = CancelIo(reader);
+        queue_read(reader, &mut report, &mut overlapped);
     }
+    let _ = CancelIo(reader);
     None
 }
 
@@ -389,6 +468,10 @@ mod tests {
         match status.connection_mode.as_str() {
             "BT" => {
                 assert!(!status.writable, "BT mode must be read-only");
+                // BLE telemetry: feature(5) on col06 triggers a report-4
+                // input on col05, so battery data should be available.
+                assert!(status.has_battery, "BT mode should deliver battery telemetry");
+                assert!(status.battery_level > 0 && status.battery_level <= 100);
             }
             "USB" | "2.4G" => {
                 assert!(status.writable, "{:?} mode must be writable", status.connection_mode);
@@ -404,6 +487,35 @@ mod tests {
 
         assert!(should_probe_interface(good_dongle, PID_WIRELESS));
         assert!(!should_probe_interface(wrong_collection, PID_WIRELESS));
+    }
+
+    #[test]
+    fn ble_vendor_pair_detection() {
+        let paths = vec![
+            (
+                r"\\?\hid#{00001812-0000-1000-8000-00805f9b34fb}_dev_vid&0204f3_pid&026d_rev&0109_c98c17de1106&col02#b&2e5fa135&0&0001#{guid}".to_string(),
+                PID_BLE,
+            ),
+            (
+                r"\\?\hid#{00001812-0000-1000-8000-00805f9b34fb}_dev_vid&0204f3_pid&026d_rev&0109_c98c17de1106&col05#b&2e5fa135&0&0004#{guid}".to_string(),
+                PID_BLE,
+            ),
+            (
+                r"\\?\hid#{00001812-0000-1000-8000-00805f9b34fb}_dev_vid&0204f3_pid&026d_rev&0109_c98c17de1106&col06#b&2e5fa135&0&0005#{guid}".to_string(),
+                PID_BLE,
+            ),
+        ];
+
+        let (reader, trigger) = ble_vendor_paths(&paths);
+        assert!(reader.unwrap().to_ascii_lowercase().contains("&col05#"));
+        assert!(trigger.unwrap().to_ascii_lowercase().contains("&col06#"));
+
+        // USB-style (pid_) and wrong-PID paths must be ignored.
+        let usb_style = vec![(
+            r"\\?\hid#vid_04f3&pid_026e&mi_01&col05#a1b2c3#{guid}".to_string(),
+            PID_USB,
+        )];
+        assert!(ble_vendor_paths(&usb_style).0.is_none());
     }
 
     #[test]
