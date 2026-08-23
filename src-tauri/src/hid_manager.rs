@@ -375,6 +375,28 @@ mod tests {
         assert!(!status.writable);
     }
 
+    /// Hardware-in-the-loop test: run with XS_FLOW_LIVE=1 and a mouse
+    /// connected (any transport). Skipped silently otherwise.
+    #[test]
+    fn live_device_status() {
+        if std::env::var("XS_FLOW_LIVE").map(|v| v != "1").unwrap_or(true) {
+            return;
+        }
+        let manager = HidManager::new();
+        let status = manager.refresh_status();
+        println!("live status: {status:?}");
+        assert!(status.connected, "expected a connected mouse");
+        match status.connection_mode.as_str() {
+            "BT" => {
+                assert!(!status.writable, "BT mode must be read-only");
+            }
+            "USB" | "2.4G" => {
+                assert!(status.writable, "{:?} mode must be writable", status.connection_mode);
+            }
+            other => panic!("unexpected connection_mode: {other}"),
+        }
+    }
+
     #[test]
     fn probes_only_verified_status_collection() {
         let good_dongle = r"\\?\hid#vid_04f3&pid_026f&mi_01&col04#a1b2c3#{guid}";
