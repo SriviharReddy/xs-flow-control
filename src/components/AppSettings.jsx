@@ -1,15 +1,8 @@
 import React from 'react';
 
-export default function AppSettings({ config, onUpdateConfig, isConnected = true, onAttemptChange }) {
+export default function AppSettings({ config, onUpdateConfig }) {
   return (
     <div
-      onClickCapture={(e) => {
-        if (!isConnected) {
-          e.stopPropagation();
-          e.preventDefault();
-          if (onAttemptChange) onAttemptChange();
-        }
-      }}
       style={{
         padding: '24px',
         maxWidth: '700px',
@@ -17,7 +10,6 @@ export default function AppSettings({ config, onUpdateConfig, isConnected = true
         display: 'flex',
         flexDirection: 'column',
         gap: '20px',
-        opacity: isConnected ? 1 : 0.65
       }}
     >
       <h2 style={{ fontSize: '20px', margin: '0 0 12px 0', color: 'var(--text-primary)' }}>Application Settings</h2>

@@ -249,15 +249,9 @@ export default function App() {
             <AppSettings
               config={config}
               onUpdateConfig={(newCfg) => {
-                if (!status.connected) {
-                  triggerDisconnectedNotice();
-                  return;
-                }
                 setConfig(newCfg);
                 invokeTauri('update_app_config', { cfg: newCfg });
               }}
-              isConnected={status.connected}
-              onAttemptChange={triggerDisconnectedNotice}
             />
           </div>
         )}
