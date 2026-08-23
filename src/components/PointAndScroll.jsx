@@ -73,7 +73,11 @@ export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, onUpdate
     if (!isReadOnly && onSendDpiTable) {
       clearTimeout(dpiTableTimer.current);
       dpiTableTimer.current = setTimeout(() => {
-        onSendDpiTable({ stages: nextStages, activeIdx, sensorType: dpiSettings.sensor_type });
+        onSendDpiTable({
+          stages: nextStages.slice(0, totalStages),
+          activeIdx,
+          sensorType: dpiSettings.sensor_type,
+        });
       }, 250);
     }
   };
@@ -184,7 +188,7 @@ export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, onUpdate
                       setSelectedEditIdx(idx);
                       triggerUpdate({ current_dpi: stg.dpi });
                       if (!isReadOnly && onSendDpiTable) {
-                        onSendDpiTable({ stages, activeIdx: idx, sensorType: dpiSettings.sensor_type });
+                        onSendDpiTable({ stages: stages.slice(0, totalStages), activeIdx: idx, sensorType: dpiSettings.sensor_type });
                       }
                     }}
                     style={{ accentColor: 'var(--accent-logi-teal)', cursor: 'pointer' }}
