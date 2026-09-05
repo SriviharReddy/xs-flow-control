@@ -84,7 +84,7 @@ npm run electron:dev
 npm run build
 ```
 
-The compiled installer will be generated at `release/XS Flow Control Setup 1.3.0.exe`.
+The compiled installer will be generated at `release/XS Flow Control Setup 2.0.0.exe`.
 
 ### Publishing a Release
 
@@ -92,8 +92,8 @@ Releases are built and published automatically via GitHub Actions. To cut a new 
 
 ```bash
 # Tag the commit with a version number
-git tag v1.3.0
-git push origin v1.3.0
+git tag v2.0.0
+git push origin v2.0.0
 ```
 
 This triggers the GitHub Actions release workflow which compiles the Windows installer and attaches it directly to a new GitHub Release.
