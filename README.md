@@ -1,108 +1,137 @@
 # XS Flow Control
 
-[![GitHub Release](https://img.shields.io/github/v/release/SriviharReddy/xs-flow-control?style=flat-square&logo=github&color=blue)](https://github.com/SriviharReddy/xs-flow-control/releases/latest)
-[![Build](https://img.shields.io/github/actions/workflow/status/SriviharReddy/xs-flow-control/build.yml?style=flat-square&logo=github-actions&label=build)](https://github.com/SriviharReddy/xs-flow-control/actions)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Windows-0078d4?style=flat-square&logo=windows)]()
+<div align="center">
+  <img src="src/assets/images/app_icon.svg" width="96" height="96" alt="XS Flow Control Logo" />
+  <h3>Next-Generation Desktop Companion for XS Flow Mice</h3>
+  <p>Engineered with an <strong>OLED Hardware Studio</strong> interface inspired by Logitech Options+ and powered by Chromium WebHID.</p>
 
-**XS Flow Control** is a sleek, modern, open-source desktop companion application for **XS Flow series** wireless mice (including the Amkette Evo Fox XS Flow 2 Speed).
-
-Built with **Electron + React 18 + Vite + WebHID**, it features a **Logitech Options+ inspired OLED Studio interface** focused on efficiency, deep hardware customization, low latency, and aesthetic excellence.
-
-> ⚠️ **Compatibility Note:** This app has been built and tested against the **XS Flow 2 Speed**. It may work with other mice in the XS Flow series, but has not been tested on them. Use on untested hardware at your own discretion.
-
-### Connection Modes
-
-| Mode | Status Telemetry | Configuration Writes | Notes |
-| --- | --- | --- | --- |
-| **Bluetooth LE** | Battery %, active DPI stage, polling rate, sensor | Supported via WebHID | Vendor sequence with pre-send delay and ACK verification |
-| **2.4G Dongle** | Supported | Supported | Full speed, up to 1000Hz polling rate |
-| **USB Cable** | Supported | Supported | Full speed, up to 1000Hz polling rate |
+  <p>
+    <a href="https://github.com/SriviharReddy/xs-flow-control/releases/latest"><img src="https://img.shields.io/github/v/release/SriviharReddy/xs-flow-control?style=for-the-badge&logo=github&color=00E5A3&logoColor=black" alt="Latest Release" /></a>
+    <a href="https://github.com/SriviharReddy/xs-flow-control/actions"><img src="https://img.shields.io/github/actions/workflow/status/SriviharReddy/xs-flow-control/build.yml?style=for-the-badge&logo=github-actions&label=Build&color=00B4D8" alt="CI Status" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-white?style=for-the-badge" alt="License: MIT" /></a>
+    <img src="https://img.shields.io/badge/Platform-Windows%2011%20%2F%2010-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Platform: Windows" />
+  </p>
+</div>
 
 ---
 
-## 🌟 Key Features
+## 📸 Interface Showcase
 
-* **Hardware Studio Blueprint Stage**: Interactive visual key remapping with central studio lighting, laser hairline SVG callout rays, and floating frosted tag capsules for all mouse buttons.
-* **7-Stage Configurable DPI**: Multi-stage DPI switcher supporting custom stages, fine-adjust precision scrub rail with notch markers, and interactive stage LED color picker (8 curated hardware swatches + custom color wheel).
-* **Dual-Axis DPI & Color Synchronization**: Replicates the vendor firmware protocol with X/Y dual-axis tables and LED color flashing.
-* **Performance Tuning**: Segmented controls for Polling Rate (`125Hz` to `1000Hz`), Lift-Off Distance (LOD `1mm`/`2mm`), Angle Snap, Motion Sync, and Ripple Control.
-* **Power Management**: Auto-sleep timer configuration and real-time battery percentage monitoring.
-* **On-Board Memory Profiles**: Save custom configuration presets locally or flash configurations directly into the mouse microcontroller EEPROM.
-* **System Tray Integration**:
-  - Minimizes or closes to the Windows notification tray.
-  - **Live Hardware Stats on Hover (Tooltip)**: Displays connection type, battery percentage, charging state, and active DPI on cursor hover.
-  - Context menu with live hardware telemetry readout and quick restoration.
-* **Custom Windows 11 TitleBar**: Frameless top bar with custom window controls, app branding, and live device connection badge.
+### Hardware Studio Blueprint Stage (`Buttons`)
+Interactive key remapping with central studio illumination, laser hairline callout rays, glowing contact pins, and real-time Bluetooth LE telemetry.
 
----
+<div align="center">
+  <img src="docs/screenshots/buttons-view.png" width="100%" alt="XS Flow Control - Hardware Blueprint Stage" />
+</div>
 
-## 🛠️ Tech Stack
+<br/>
 
-* **Runtime**: Electron (Chromium WebHID, zero-prompt auto-pairing)
-* **Frontend**: React 18, Vite, Plus Jakarta Sans, High-End Visual Design System (OLED Titanium palette, double-bezel cards, spring cubic-bezier motion)
-* **Packaging**: `electron-builder` (Windows x64 NSIS installer)
+### Precision Performance Deck (`Performance`)
+Multi-stage DPI switcher, fine-adjust precision scrub rail with notch markers, per-stage RGB LED color customizer (8 curated swatches + custom color wheel), and double-bezel sensor calibration bays.
+
+<div align="center">
+  <img src="docs/screenshots/performance-view.png" width="100%" alt="XS Flow Control - Performance Deck" />
+</div>
 
 ---
 
-## 📥 Download
+## 🌟 Key Highlights
 
-Pre-built Windows installers are available on the [**Releases**](https://github.com/SriviharReddy/xs-flow-control/releases/latest) page.
-
-> **SmartScreen warning:** Windows may show an "Unknown Publisher" warning since the installer is unsigned. Click **More info → Run anyway** to proceed — this is expected for open-source software without a paid code signing certificate.
+* **OLED Hardware Studio Design**: High-contrast dark titanium palette (`#08080B`), double-bezel machined containers, tactile micro-physics, and luminous Logitech Laser Teal (`#00E5A3`) accents.
+* **Seamless WebHID Connectivity**: Zero third-party drivers or Win32 driver bridges needed. Communicates directly with mouse firmware using Chromium's native WebHID API (`navigator.hid`) with silent zero-prompt auto-pairing.
+* **Full Transport Coverage**:
+  * **Bluetooth Low Energy (BLE)**: Live battery telemetry, active stage monitoring, and configuration writes with vendor transmission pacing and firmware ACK verification.
+  * **2.4G Wireless Dongle**: Full 1000Hz polling rate and rapid profile flashing.
+  * **USB-C Cable**: Concurrent charging and zero-latency wired mode.
+* **Interactive Per-Stage LED Color Picker**: Click any stage pill to customize the exact RGB color illuminated by the mouse scroll wheel and logo, featuring 8 curated hardware swatches and a full system color picker.
+* **Dual-Axis DPI & Color Synchronization**: Replicates the vendor firmware protocol with X-axis and Y-axis tables and automatic LED color flashing.
+* **Deep Sensor Tuning**:
+  * Report Rate (Polling): Segmented pill switch (`125Hz`, `250Hz`, `500Hz`, `1000Hz`).
+  * Lift-Off Distance (LOD): Segmented toggle (`Low 1mm` / `High 2mm`).
+  * Sensor Calibration: Digital signal smoothing toggles for `Angle Snap`, `Motion Sync`, and `Ripple Control`.
+  * Power Management: Idle sleep timer slider (`1 min` to `10 mins`).
+* **On-Board Microcontroller Memory**: Save custom configuration presets locally or flash configurations directly into the mouse EEPROM hardware memory.
+* **Persistent Settings State**: All stage counts, customized DPI values, and active selections are automatically saved in local storage and maintained across view transitions and app restarts.
+* **Native Windows 11 Integration**:
+  * Frameless 36px top title bar with app branding and live device status badge.
+  * **System Tray with Live Hover Telemetry**: Hovering over the taskbar notification icon displays a multi-line card with Connection Mode, Battery Percentage (with charging state), and active DPI.
+  * Context menu for single-click window restoration.
 
 ---
 
-## 🚀 Getting Started
+## 📡 Transport Compatibility
+
+| Transport | Status Telemetry | Configuration Writes | Maximum Polling Rate |
+| :--- | :---: | :---: | :---: |
+| **Bluetooth LE (`0x026D`)** | Supported (Battery %, DPI, Polling) | Supported (Vendor Paced Sequence) | `250 Hz` (BLE hardware limit) |
+| **2.4G Wireless Dongle (`0x026F`)** | Supported | Supported | `1000 Hz` |
+| **USB-C Cable (`0x026E`)** | Supported | Supported | `1000 Hz` |
+
+> ℹ️ **Device Access Note:** Under Windows, only one application can hold an active WebHID connection to a Bluetooth LE device at a time. If you have the vendor web app open in Google Chrome, close or disconnect that browser tab so XS Flow Control can communicate with the mouse.
+
+---
+
+## 🛠️ Architecture & Tech Stack
+
+* **Desktop Runtime**: [Electron](https://www.electronjs.org/) (Chromium WebHID subsystem, silent session permission hooks, system tray, single-instance lock)
+* **User Interface**: [React 18](https://react.dev/), [Vite](https://vitejs.dev/), [Lucide Icons](https://lucide.dev/)
+* **Design System**: OLED Studio Design Tokens, Double-Bezel Hardware Architecture, Spring Motion Physics (`cubic-bezier(0.32, 0.72, 0, 1)`)
+* **Packaging**: `electron-builder` (Windows x64 NSIS one-click installer)
+
+---
+
+## 📥 Download & Installation
+
+Pre-compiled Windows installers are available on the [**Releases**](https://github.com/SriviharReddy/xs-flow-control/releases/latest) page.
+
+1. Download **`XS.Flow.Control.Setup.2.0.0.exe`**.
+2. Run the installer to set up the app and create desktop/start menu shortcuts.
+3. Turn on your XS Flow mouse via Bluetooth, 2.4G dongle, or USB cable—the app connects automatically.
+
+> ⚠️ **Windows SmartScreen Note:** Windows may display an *"Unknown Publisher"* warning because the installer is an open-source build without a paid corporate code-signing certificate. Click **More info → Run anyway** to proceed.
+
+---
+
+## 🚀 Building from Source
 
 ### Prerequisites
 
-* [Node.js](https://nodejs.org/) (v18 or higher)
-* [npm](https://www.npmjs.com/) (v9 or higher)
+* [Node.js](https://nodejs.org/) (v20 or higher recommended)
+* [npm](https://www.npmjs.com/) (v10 or higher)
 
-### Development
+### Setup & Development
 
 ```bash
-# Clone the repository
+# 1. Clone the repository
 git clone https://github.com/SriviharReddy/xs-flow-control.git
 cd xs-flow-control
 
-# Install dependencies
+# 2. Install dependencies
 npm install
 
-# Run frontend dev server
+# 3. Start the Vite development server
 npm run dev
 
-# In another terminal (or simultaneously), launch Electron
+# 4. In a separate terminal, launch the Electron app
 npm run electron:dev
 ```
 
-### Building for Production
+### Compiling the Windows Installer
 
 ```bash
-# Build production assets and the Windows installer (generates installer in release/)
 npm run build
 ```
 
-The compiled installer will be generated at `release/XS Flow Control Setup 2.0.0.exe`.
-
-### Publishing a Release
-
-Releases are built and published automatically via GitHub Actions. To cut a new release:
-
-```bash
-# Tag the commit with a version number
-git tag v2.0.0
-git push origin v2.0.0
+The compiled NSIS installer will be output to:
 ```
-
-This triggers the GitHub Actions release workflow which compiles the Windows installer and attaches it directly to a new GitHub Release.
+release/XS Flow Control Setup 2.0.0.exe
+```
 
 ---
 
 ## ⚖️ Disclaimer & Trademark Notice
 
-This project is an independent open-source community initiative and is **not** affiliated with, authorized, maintained, sponsored, or endorsed by Amkette or Allied Electronics & Magnetics Pvt. Ltd.
+This project is an independent, open-source community initiative and is **not** affiliated with, authorized, maintained, sponsored, or endorsed by Amkette or Allied Electronics & Magnetics Pvt. Ltd.
 
 All product names, trademarks, registered trademarks, and logos used in this project are property of their respective owners. Mention of model names (such as *Amkette Evo Fox XS Flow 2 Speed*) is solely for compatibility identification under nominative fair use.
 
@@ -110,4 +139,4 @@ All product names, trademarks, registered trademarks, and logos used in this pro
 
 ## 📄 License
 
-This project is licensed under the [MIT License](LICENSE).
+This project is open source and licensed under the [MIT License](LICENSE).
