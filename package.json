@@ -2,21 +2,43 @@
   "name": "xs-flow-control",
   "private": true,
   "version": "1.3.0",
+  "description": "Desktop companion app for XS Flow series wireless mice",
+  "author": "XS Flow Community",
   "type": "module",
+  "main": "electron/main.js",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
-    "tauri": "tauri"
+    "electron:dev": "electron .",
+    "build": "vite build && electron-builder --win --publish never"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.0.0",
     "lucide-react": "^0.344.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.0.0",
     "@vitejs/plugin-react": "^4.2.1",
-    "vite": "^5.1.4"
+    "cross-env": "^10.1.0",
+    "electron": "^44.2.0",
+    "electron-builder": "^26.15.3",
+    "vite": "^5.1.4",
+    "wait-on": "^9.1.0"
+  },
+  "build": {
+    "appId": "com.xsflow.control",
+    "productName": "XS Flow Control",
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.ico"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*"
+    ],
+    "directories": {
+      "output": "release"
+    }
   }
 }

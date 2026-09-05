@@ -8,37 +8,27 @@ const WarningIcon = () => (
   </svg>
 );
 
-export default function DisconnectedBanner({ readOnly = false }) {
-  if (readOnly) {
-    return (
-      <div style={{
-        display: 'flex', alignItems: 'center', gap: '12px',
-        backgroundColor: 'rgba(56, 189, 248, 0.1)', border: '1px solid rgba(56, 189, 248, 0.3)',
-        padding: '12px 20px', borderRadius: '8px', margin: '16px 24px 0 24px',
-        color: '#38BDF8', fontSize: '13px', fontWeight: 500
-      }}>
-        <WarningIcon />
-        <span><strong>Bluetooth Read-Only:</strong> Windows blocks BLE configuration writes. Connect the mouse with USB or its 2.4G dongle to change settings.</span>
-      </div>
-    );
-  }
+export default function DisconnectedBanner() {
   return (
-    <div style={{
-      display: 'flex',
-      alignItems: 'center',
-      gap: '12px',
-      backgroundColor: 'rgba(245, 158, 11, 0.1)',
-      border: '1px solid rgba(245, 158, 11, 0.3)',
-      padding: '12px 20px',
-      borderRadius: '8px',
-      margin: '16px 24px 0 24px',
-      color: '#FBBF24',
-      fontSize: '13px',
-      fontWeight: 500
-    }}>
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: '12px',
+        backgroundColor: 'rgba(245, 158, 11, 0.08)',
+        border: '1px solid rgba(245, 158, 11, 0.25)',
+        padding: '12px 20px',
+        borderRadius: '12px',
+        margin: '16px 24px 0 24px',
+        color: '#FBBF24',
+        fontSize: '13px',
+        fontWeight: 500,
+        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.2)',
+      }}
+    >
       <WarningIcon />
       <span>
-        <strong>Mouse Disconnected:</strong> Please connect your mouse via USB cable, 2.4G dongle, or Bluetooth to make settings changes.
+        <strong>Mouse Disconnected:</strong> Connect your XS Flow mouse via USB cable, 2.4G dongle, or Bluetooth to configure settings.
       </span>
     </div>
   );

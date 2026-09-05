@@ -2,8 +2,8 @@
 node_modules/
 .worktrees/
 dist/
+release/
 target/
-docs/
 
 # Compiled binaries
 *.exe
@@ -20,4 +20,4 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
-*.swo
+*.swo

@@ -1,18 +1,26 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 
 const DEFAULT_STAGES = [
-  { level: 1, dpi: 800, color: '#FF0000', enabled: true },
-  { level: 2, dpi: 1600, color: '#00FF00', enabled: true },
-  { level: 3, dpi: 2000, color: '#FF9900', enabled: true },
-  { level: 4, dpi: 2400, color: '#FFFF00', enabled: true },
-  { level: 5, dpi: 3200, color: '#00FFFF', enabled: true },
-  { level: 6, dpi: 6400, color: '#FF00FF', enabled: true },
-  { level: 7, dpi: 8000, color: '#FFFFFF', enabled: true }
+  { level: 1, dpi: 800, color: '#FF4444', enabled: true },
+  { level: 2, dpi: 1600, color: '#00E5A3', enabled: true },
+  { level: 3, dpi: 2000, color: '#FFB020', enabled: true },
+  { level: 4, dpi: 2400, color: '#FFE040', enabled: true },
+  { level: 5, dpi: 3200, color: '#38BDF8', enabled: true },
+  { level: 6, dpi: 6400, color: '#E879F9', enabled: true },
+  { level: 7, dpi: 8000, color: '#F8FAFC', enabled: true },
 ];
 
-export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, onUpdatePollingRate, onSendDpiTable, onSendLedColors, onSendCommand, isConnected = true, readOnly = false, onAttemptChange }) {
-  const isReadOnly = readOnly || Boolean(dpiSettings.connected && !dpiSettings.writable);
-  const isBT = isReadOnly;
+export default function PointAndScroll({
+  dpiSettings = {},
+  onUpdateDpi,
+  onUpdatePollingRate,
+  onSendDpiTable,
+  onSendLedColors,
+  onSendCommand,
+  isConnected = true,
+  onAttemptChange,
+}) {
+  const isBT = dpiSettings.connection_mode === 'BT';
   const [totalStages, setTotalStages] = useState(7);
   const [activeStageIdx, setActiveStageIdx] = useState(1); // Stage 2 (1600 DPI)
   const [selectedEditIdx, setSelectedEditIdx] = useState(1);
@@ -25,11 +33,14 @@ export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, onUpdate
   const [motionSync, setMotionSync] = useState(dpiSettings.motion_sync ?? true);
   const [rippleControl, setRippleControl] = useState(dpiSettings.ripple_control || false);
 
+  // Sync state if device reports active DPI stage from telemetry
+  useEffect(() => {
+    if (typeof dpiSettings.current_level === 'number' && dpiSettings.current_level < totalStages) {
+      setActiveStageIdx(dpiSettings.current_level);
+    }
+  }, [dpiSettings.current_level, totalStages]);
 
-
-  // Bluetooth mode guard: cap polling rate display at 250Hz max.
-  // Clamped locally only — writes are blocked in BT mode anyway, so there is
-  // no point issuing a device command (which also caused an update loop).
+  // Bluetooth mode guard: cap polling rate at 250Hz max per hardware specification
   useEffect(() => {
     if (isBT && polling > 250) {
       setPolling(250);
@@ -47,7 +58,7 @@ export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, onUpdate
   ];
 
   const triggerUpdate = (updatedFields) => {
-    if (isReadOnly) {
+    if (!isConnected) {
       if (onAttemptChange) onAttemptChange();
       return;
     }
@@ -66,11 +77,9 @@ export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, onUpdate
     }
   };
 
-  // The device command takes the whole DPI stage table, so stage edits are
-  // debounced to avoid flooding the mouse during slider drags.
-  const dpiTableTimer = React.useRef(null);
+  const dpiTableTimer = useRef(null);
   const sendDpiTableDebounced = (nextStages, activeIdx) => {
-    if (!isReadOnly && onSendDpiTable) {
+    if (isConnected && onSendDpiTable) {
       clearTimeout(dpiTableTimer.current);
       dpiTableTimer.current = setTimeout(() => {
         onSendDpiTable({
@@ -78,26 +87,44 @@ export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, onUpdate
           activeIdx,
           sensorType: dpiSettings.sensor_type,
         });
-      }, 250);
+      }, 200);
     }
   };
 
   const updateStageDpi = (newDpi) => {
-    setStages(prev => {
-      const next = prev.map((s, idx) => idx === selectedEditIdx ? { ...s, dpi: newDpi } : s);
+    if (!isConnected) {
+      if (onAttemptChange) onAttemptChange();
+      return;
+    }
+    setStages((prev) => {
+      const next = prev.map((s, idx) => (idx === selectedEditIdx ? { ...s, dpi: newDpi } : s));
       sendDpiTableDebounced(next, activeStageIdx);
       return next;
     });
     triggerUpdate({ current_dpi: newDpi });
   };
+  const updateStageColor = (color) => {
+    if (!isConnected) {
+      if (onAttemptChange) onAttemptChange();
+      return;
+    }
+    const nextStages = stages.map((s, idx) => (idx === selectedEditIdx ? { ...s, color } : s));
+    setStages(nextStages);
+    if (onSendLedColors) {
+      onSendLedColors(nextStages);
+    }
+  };
 
-  const sleepTimerTimer = React.useRef(null);
+  const sleepTimerTimer = useRef(null);
 
   const updateSensorFlag = (setter, key, checked) => {
+    if (!isConnected) {
+      if (onAttemptChange) onAttemptChange();
+      return;
+    }
     setter(checked);
     triggerUpdate({ [key]: checked });
-    // cmd 8: [angleSnap, motionSync, rippleControl]
-    if (!isReadOnly && onSendCommand) {
+    if (onSendCommand) {
       const next = { angleSnap, motionSync, rippleControl, [key]: checked };
       onSendCommand(8, 1, [
         next.angleSnap ? 1 : 0,
@@ -117,352 +144,503 @@ export default function PointAndScroll({ dpiSettings = {}, onUpdateDpi, onUpdate
         }
       }}
       style={{
-        padding: '8px',
+        padding: '12px',
         display: 'flex',
         flexDirection: 'column',
         gap: '24px',
-        maxWidth: '850px',
+        maxWidth: '860px',
         margin: '0 auto',
-        opacity: isConnected ? 1 : 0.65
+        opacity: isConnected ? 1 : 0.65,
+        transition: 'opacity var(--transition-smooth)',
       }}
     >
-      {/* Multi-Stage DPI Settings Card */}
-      <div style={{
-        backgroundColor: 'var(--card-bg)',
-        borderRadius: 'var(--radius-card)',
-        padding: '24px',
-        border: '1px solid var(--border-color)'
-      }}>
-        {/* Top Header Row */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-          <div>
-            <select
-              value={totalStages}
-              onChange={(e) => {
-                const count = Number(e.target.value);
-                setTotalStages(count);
-                if (activeStageIdx >= count) setActiveStageIdx(count - 1);
-                if (selectedEditIdx >= count) setSelectedEditIdx(count - 1);
-              }}
-              style={{
-                backgroundColor: '#181818',
-                border: '1px solid #333',
-                color: '#FFF',
-                padding: '6px 12px',
-                borderRadius: '6px',
-                fontSize: '13px',
-                fontWeight: 600,
-                outline: 'none',
-                cursor: 'pointer'
-              }}
-            >
-              {[1, 2, 3, 4, 5, 6, 7].map(n => (
-                <option key={n} value={n}>Level {n}</option>
-              ))}
-            </select>
+      {/* 1. Multi-Stage DPI Deck */}
+      <div className="double-bezel">
+        <div className="double-bezel-inner" style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
+          {/* Deck Header */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <span style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)', letterSpacing: '-0.2px' }}>
+                DPI Stages
+              </span>
+              <select
+                value={totalStages}
+                onChange={(e) => {
+                  const count = Number(e.target.value);
+                  setTotalStages(count);
+                  if (activeStageIdx >= count) setActiveStageIdx(count - 1);
+                  if (selectedEditIdx >= count) setSelectedEditIdx(count - 1);
+                }}
+                style={{
+                  backgroundColor: 'rgba(255, 255, 255, 0.05)',
+                  border: '1px solid var(--border-color)',
+                  color: 'var(--text-secondary)',
+                  padding: '4px 10px',
+                  borderRadius: '8px',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  outline: 'none',
+                  cursor: 'pointer',
+                }}
+              >
+                {[2, 3, 4, 5, 6, 7].map((n) => (
+                  <option key={n} value={n} style={{ background: '#121218', color: '#FFF' }}>
+                    {n} Stages
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Prominent Active Readout */}
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
+              <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                Stage {activeStageIdx + 1}
+              </span>
+              <span style={{ fontSize: '20px', fontWeight: 800, color: 'var(--accent-teal)', letterSpacing: '-0.5px' }}>
+                {currentActiveStage.dpi.toLocaleString()} DPI
+              </span>
+            </div>
           </div>
-          <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--accent-logi-teal)' }}>
-            Stage {activeStageIdx + 1}: {currentActiveStage.dpi} DPI
-          </div>
-        </div>
 
-        {/* Stage Cards Row */}
-        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${totalStages}, 1fr)`, gap: '10px', marginBottom: '24px' }}>
-          {stages.slice(0, totalStages).map((stg, idx) => {
-            const isActiveHardware = activeStageIdx === idx;
-            const isEditing = selectedEditIdx === idx;
-
-            return (
-              <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}>
-                {/* Active Radio Selector Indicator */}
-                <label style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
-                  <span style={{ fontSize: '10px', fontWeight: 700, color: isActiveHardware ? 'var(--accent-logi-teal)' : '#666' }}>
-                    {isActiveHardware ? 'Current DPI' : ''}
-                  </span>
-                  <input
-                    type="radio"
-                    name="activeStage"
-                    checked={isActiveHardware}
-                    onChange={() => {
-                      setActiveStageIdx(idx);
-                      setSelectedEditIdx(idx);
-                      triggerUpdate({ current_dpi: stg.dpi });
-                      if (!isReadOnly && onSendDpiTable) {
-                        onSendDpiTable({ stages: stages.slice(0, totalStages), activeIdx: idx, sensorType: dpiSettings.sensor_type });
-                      }
-                    }}
-                    style={{ accentColor: 'var(--accent-logi-teal)', cursor: 'pointer' }}
-                  />
-                </label>
-
-                {/* Stage DPI Card Box */}
-                <div
-                  onClick={() => setSelectedEditIdx(idx)}
-                  style={{
-                    width: '100%',
-                    padding: '12px 6px',
-                    borderRadius: '8px',
-                    backgroundColor: isEditing ? '#2A2A2A' : '#181818',
-                    border: isActiveHardware
-                      ? '2px solid var(--accent-logi-teal)'
-                      : isEditing
-                      ? '1px solid #555'
-                      : '1px solid #2E2E2E',
-                    textAlign: 'center',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease'
-                  }}
-                >
-                  <div style={{ fontSize: '14px', fontWeight: 700, color: '#FFF' }}>
-                    {stg.dpi}
-                  </div>
-                </div>
-
-                {/* Color Swatch Button replaced by native input type="color" */}
-                <input
-                  type="color"
-                  value={stg.color}
-                  onChange={(e) => {
-                    const color = e.target.value;
-                    setStages(prev => prev.map((s, idx2) => idx2 === idx ? { ...s, color } : s));
-                    if (!isReadOnly && onSendLedColors) {
-                      onSendLedColors(stages.map((s, idx2) => idx2 === idx ? { ...s, color } : s));
-                    }
-                  }}
-                  style={{
-                    width: '100%',
-                    height: '24px',
-                    borderRadius: '4px',
-                    border: '1px solid rgba(255,255,255,0.2)',
-                    cursor: 'pointer',
-                    backgroundColor: 'transparent'
-                  }}
-                  title="Click to change LED color"
-                />
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Multi-Marker DPI Track Slider */}
-        <div style={{ position: 'relative', padding: '10px 0' }}>
-          <input
-            type="range"
-            min="400"
-            max="12000"
-            step="100"
-            value={currentEditStage.dpi}
-            onChange={(e) => updateStageDpi(Number(e.target.value))}
-            style={{ width: '100%', accentColor: 'var(--accent-logi-teal)', cursor: 'pointer' }}
-          />
-
-          {/* Dots along track for enabled stages */}
-          <div style={{ position: 'relative', height: '10px', marginTop: '6px' }}>
+          {/* Architectural Stage Pills Strip */}
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${totalStages}, 1fr)`, gap: '10px' }}>
             {stages.slice(0, totalStages).map((stg, idx) => {
-              const posPercent = ((stg.dpi - 400) / (12000 - 400)) * 100;
+              const isActive = activeStageIdx === idx;
+              const isEditing = selectedEditIdx === idx;
+
               return (
                 <div
                   key={idx}
-                  style={{
-                    position: 'absolute',
-                    left: `${posPercent}%`,
-                    top: '0',
-                    transform: 'translateX(-50%)',
-                    width: '8px',
-                    height: '8px',
-                    borderRadius: '50%',
-                    backgroundColor: stg.color,
-                    border: '1px solid #000'
+                  onClick={() => {
+                    setSelectedEditIdx(idx);
+                    setActiveStageIdx(idx);
+                    triggerUpdate({ current_dpi: stg.dpi });
+                    if (onSendDpiTable) {
+                      onSendDpiTable({
+                        stages: stages.slice(0, totalStages),
+                        activeIdx: idx,
+                        sensorType: dpiSettings.sensor_type,
+                      });
+                    }
                   }}
-                  title={`Stage ${idx + 1}: ${stg.dpi} DPI`}
-                />
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '14px 8px',
+                    borderRadius: '14px',
+                    backgroundColor: isActive ? 'var(--accent-teal)' : isEditing ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.025)',
+                    border: isActive
+                      ? '1px solid var(--accent-teal)'
+                      : isEditing
+                      ? '1px solid rgba(255, 255, 255, 0.25)'
+                      : '1px solid var(--border-color)',
+                    color: isActive ? '#000000' : 'var(--text-primary)',
+                    cursor: 'pointer',
+                    boxShadow: isActive ? '0 0 20px var(--accent-teal-glow), 0 4px 12px rgba(0,0,0,0.4)' : 'none',
+                    transition: 'all var(--transition-fast)',
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: '10.5px',
+                      fontWeight: 700,
+                      letterSpacing: '0.06em',
+                      textTransform: 'uppercase',
+                      color: isActive ? 'rgba(0, 0, 0, 0.7)' : 'var(--text-muted)',
+                    }}
+                  >
+                    Stage {idx + 1}
+                  </span>
+                  <span style={{ fontSize: '15px', fontWeight: 800, margin: '6px 0', letterSpacing: '-0.3px' }}>
+                    {stg.dpi}
+                  </span>
+
+                  {/* Micro LED Color Accent Dot */}
+                  <div
+                    style={{
+                      width: '8px',
+                      height: '8px',
+                      borderRadius: '50%',
+                      backgroundColor: stg.color,
+                      border: isActive ? '1.5px solid #000000' : '1px solid rgba(255, 255, 255, 0.3)',
+                      boxShadow: `0 0 6px ${stg.color}`,
+                    }}
+                  />
+                </div>
               );
             })}
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--text-secondary)', marginTop: '4px' }}>
-            <span>(Slow) 400</span>
-            <span>6,000</span>
-            <span>12,000 (Fast)</span>
-          </div>
-        </div>
-      </div>
+          {/* Precision Scrub Rail */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '6px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                Fine Adjust Stage {selectedEditIdx + 1}
+              </span>
+              <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                {currentEditStage.dpi} DPI
+              </span>
+            </div>
 
-      {/* Report Rate (Polling Rate) Card */}
-      <div style={{ backgroundColor: 'var(--card-bg)', borderRadius: 'var(--radius-card)', padding: '24px', border: '1px solid var(--border-color)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-          <div>
-            <h3 style={{ margin: 0, fontSize: '15px', color: 'var(--text-primary)' }}>Report Rate (Polling Rate)</h3>
-            <p style={{ margin: '4px 0 0 0', fontSize: '12.5px', color: 'var(--text-secondary)' }}>Frequency of position updates sent to PC per second</p>
+            <div style={{ position: 'relative', width: '100%', padding: '6px 0' }}>
+              <input
+                type="range"
+                className="precision-slider"
+                min="400"
+                max="12000"
+                step="50"
+                value={currentEditStage.dpi}
+                onChange={(e) => updateStageDpi(Number(e.target.value))}
+              />
+
+              {/* Stage Notch Markers */}
+              <div style={{ position: 'relative', width: '100%', height: '8px', marginTop: '6px' }}>
+                {stages.slice(0, totalStages).map((stg, idx) => {
+                  const posPercent = ((stg.dpi - 400) / (12000 - 400)) * 100;
+                  const isCurrent = selectedEditIdx === idx;
+                  return (
+                    <div
+                      key={idx}
+                      onClick={() => {
+                        setSelectedEditIdx(idx);
+                        setActiveStageIdx(idx);
+                        triggerUpdate({ current_dpi: stg.dpi });
+                      }}
+                      style={{
+                        position: 'absolute',
+                        left: `${posPercent}%`,
+                        top: 0,
+                        transform: 'translateX(-50%)',
+                        width: isCurrent ? '8px' : '5px',
+                        height: isCurrent ? '8px' : '5px',
+                        borderRadius: '50%',
+                        backgroundColor: isCurrent ? 'var(--accent-teal)' : 'rgba(255, 255, 255, 0.35)',
+                        boxShadow: isCurrent ? '0 0 8px var(--accent-teal-glow)' : 'none',
+                        cursor: 'pointer',
+                        transition: 'all var(--transition-fast)',
+                      }}
+                      title={`Stage ${idx + 1}: ${stg.dpi} DPI`}
+                    />
+                  );
+                })}
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                <span>400 (Slow)</span>
+                <span>6,000</span>
+                <span>12,000 (Fast)</span>
+              </div>
+            </div>
           </div>
-          {isBT && (
-            <span style={{ fontSize: '12px', fontWeight: 600, color: '#f39c12', backgroundColor: 'rgba(243, 156, 18, 0.15)', padding: '4px 10px', borderRadius: '12px' }}>
-              🔒 Capped at 250Hz in Bluetooth
-            </span>
-          )}
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
-          {pollingRates.map((p) => {
-            const isDisabled = isBT && p.disabledInBT;
-            const isSelected = polling === p.val;
-            return (
-              <button
-                key={p.val}
-                disabled={isDisabled}
-                onClick={() => {
-                  if (!isDisabled) {
-                    setPolling(p.val);
-                    if (onUpdatePollingRate) {
-                      // Polling rate uses its own dedicated device command.
-                      onUpdatePollingRate(p.val);
-                    } else if (onUpdateDpi) {
-                      triggerUpdate({ polling_rate: p.val });
-                    }
-                  }
-                }}
+
+          {/* Stage LED Color Customizer Row */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '12px 16px',
+              borderRadius: '12px',
+              backgroundColor: 'rgba(0, 0, 0, 0.25)',
+              border: '1px solid var(--border-color)',
+              marginTop: '4px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <div
                 style={{
-                  padding: '12px',
-                  borderRadius: 'var(--radius-btn)',
+                  width: '16px',
+                  height: '16px',
+                  borderRadius: '50%',
+                  backgroundColor: currentEditStage.color,
+                  boxShadow: `0 0 10px ${currentEditStage.color}`,
+                  border: '1.5px solid rgba(255, 255, 255, 0.5)',
+                  flexShrink: 0,
+                }}
+              />
+              <div>
+                <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', display: 'block' }}>
+                  Stage {selectedEditIdx + 1} LED Color
+                </span>
+                <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
+                  Illumination color for this DPI stage on mouse scroll wheel
+                </span>
+              </div>
+            </div>
+
+            {/* Preset Color Swatches + Custom Picker */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              {[
+                { name: 'Red', hex: '#FF3B30' },
+                { name: 'Teal', hex: '#00E5A3' },
+                { name: 'Orange', hex: '#FF9500' },
+                { name: 'Yellow', hex: '#FFCC00' },
+                { name: 'Cyan', hex: '#38BDF8' },
+                { name: 'Purple', hex: '#AF52DE' },
+                { name: 'Magenta', hex: '#FF2D55' },
+                { name: 'White', hex: '#F8FAFC' },
+              ].map((swatch) => {
+                const isCurrent = currentEditStage.color.toUpperCase() === swatch.hex.toUpperCase();
+                return (
+                  <button
+                    key={swatch.hex}
+                    title={swatch.name}
+                    onClick={() => updateStageColor(swatch.hex)}
+                    style={{
+                      width: '22px',
+                      height: '22px',
+                      borderRadius: '50%',
+                      backgroundColor: swatch.hex,
+                      border: isCurrent ? '2px solid #FFFFFF' : '1px solid rgba(255, 255, 255, 0.2)',
+                      boxShadow: isCurrent ? `0 0 12px ${swatch.hex}` : 'none',
+                      cursor: 'pointer',
+                      transform: isCurrent ? 'scale(1.18)' : 'scale(1)',
+                    }}
+                  />
+                );
+              })}
+
+              {/* Custom Color Picker Input */}
+              <label
+                style={{
+                  position: 'relative',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  backgroundColor: 'rgba(255, 255, 255, 0.06)',
                   border: '1px solid var(--border-color)',
-                  backgroundColor: isSelected ? 'var(--accent-logi-teal)' : 'var(--bg-secondary)',
-                  color: isSelected ? '#000000' : isDisabled ? 'var(--text-secondary)' : 'var(--text-primary)',
-                  fontWeight: isSelected ? 700 : 600,
-                  opacity: isDisabled ? 0.4 : 1,
-                  cursor: isDisabled ? 'not-allowed' : 'pointer',
-                  transition: 'all 0.15s ease'
+                  borderRadius: '8px',
+                  padding: '4px 10px',
+                  fontSize: '11.5px',
+                  fontWeight: 600,
+                  color: 'var(--text-secondary)',
+                  cursor: 'pointer',
+                  marginLeft: '4px',
                 }}
               >
-                {p.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Lift-Off Distance (LOD) Card */}
-      <div style={{ backgroundColor: 'var(--card-bg)', borderRadius: 'var(--radius-card)', padding: '24px', border: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <h3 style={{ margin: 0, fontSize: '15px', color: 'var(--text-primary)' }}>Lift-Off Distance (LOD)</h3>
-          <p style={{ margin: '4px 0 0 0', fontSize: '12.5px', color: 'var(--text-secondary)' }}>Sensor tracking height cutoff distance</p>
-        </div>
-        <div style={{ display: 'flex', gap: '8px' }}>
-          {[
-            { label: 'Low (1 mm)', val: 1 },
-            { label: 'High (2 mm)', val: 2 },
-          ].map((item) => (
-            <button
-              key={item.val}
-              onClick={() => {
-                if (isReadOnly) {
-                  if (onAttemptChange) onAttemptChange();
-                  return;
-                }
-                setLod(item.val);
-                triggerUpdate({ lod: item.val });
-                // cmd 5: lift-off distance
-                if (onSendCommand) onSendCommand(5, 1, [item.val]);
-              }}
-              style={{
-                padding: '8px 16px',
-                borderRadius: 'var(--radius-btn)',
-                border: '1px solid var(--border-color)',
-                backgroundColor: lod === item.val ? 'var(--accent-logi-teal)' : 'var(--bg-secondary)',
-                color: lod === item.val ? '#000000' : 'var(--text-primary)',
-                cursor: 'pointer',
-                fontWeight: lod === item.val ? 700 : 600
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Power Management Card */}
-      <div style={{ backgroundColor: 'var(--card-bg)', borderRadius: 'var(--radius-card)', padding: '24px', border: '1px solid var(--border-color)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px' }}>
-          <div>
-            <h3 style={{ margin: 0, fontSize: '15px', color: 'var(--text-primary)' }}>Power Management</h3>
-            <p style={{ margin: '4px 0 0 0', fontSize: '12.5px', color: 'var(--text-secondary)' }}>Idle duration before mouse enters low-power sleep mode</p>
+                <span>Custom</span>
+                <input
+                  type="color"
+                  value={currentEditStage.color}
+                  onChange={(e) => updateStageColor(e.target.value)}
+                  style={{
+                    position: 'absolute',
+                    opacity: 0,
+                    width: '100%',
+                    height: '100%',
+                    left: 0,
+                    top: 0,
+                    cursor: 'pointer',
+                  }}
+                />
+              </label>
+            </div>
           </div>
-          <span style={{ fontSize: '15px', fontWeight: 'bold', color: 'var(--accent-logi-teal)' }}>
-            {sleepTimer} {sleepTimer === 1 ? 'minute' : 'minutes'}
-          </span>
-        </div>
-        <input
-          type="range"
-          min="1"
-          max="10"
-          step="1"
-          value={sleepTimer}
-          onChange={(e) => {
-            const val = Number(e.target.value);
-            setSleepTimer(val);
-            triggerUpdate({ sleep_timer: val });
-            // cmd 7: [sleepTime, moveWakeup, moveLighting]
-            if (!isReadOnly && onSendCommand) {
-              clearTimeout(sleepTimerTimer.current);
-              sleepTimerTimer.current = setTimeout(() => onSendCommand(7, 1, [val, 1, 1]), 250);
-            }
-            triggerUpdate({ sleep_timer: val });
-          }}
-          style={{ width: '100%', accentColor: 'var(--accent-logi-teal)', cursor: 'pointer' }}
-        />
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--text-secondary)', marginTop: '8px' }}>
-          <span>1 minute</span>
-          <span>5 minutes</span>
-          <span>10 minutes</span>
         </div>
       </div>
 
-      {/* Sensor Advanced Settings Card */}
-      <div style={{ backgroundColor: 'var(--card-bg)', borderRadius: 'var(--radius-card)', padding: '24px', border: '1px solid var(--border-color)' }}>
-        <h3 style={{ margin: '0 0 4px 0', fontSize: '15px', color: 'var(--text-primary)' }}>Sensor Advanced Settings</h3>
-        <p style={{ margin: '0 0 16px 0', fontSize: '12.5px', color: 'var(--text-secondary)' }}>Fine-tune tracking enhancements and sensor signal processing</p>
+      {/* 2. Performance Bays Grid */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '20px' }}>
+        {/* Report Rate Bay */}
+        <div className="double-bezel">
+          <div className="double-bezel-inner" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <h3 style={{ margin: 0, fontSize: '14.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                  Report Rate (Polling)
+                </h3>
+                {isBT && (
+                  <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', backgroundColor: 'rgba(255, 255, 255, 0.05)', padding: '3px 8px', borderRadius: '10px' }}>
+                    250Hz Max on BLE
+                  </span>
+                )}
+              </div>
+              <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                Frequency of positional updates per second
+              </p>
+            </div>
 
-        <div style={{ display: 'flex', gap: '24px', flexWrap: 'wrap' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: 'var(--text-primary)', fontSize: '13.5px', fontWeight: 500 }}>
-            <input
-              type="checkbox"
-              checked={angleSnap}
-              onChange={(e) => {
-                const checked = e.target.checked;
-                updateSensorFlag(setAngleSnap, 'angle_snap', checked);
-              }}
-              style={{ accentColor: 'var(--accent-logi-teal)', width: '16px', height: '16px', cursor: 'pointer' }}
-            />
-            Angle Snap
-          </label>
+            {/* Segmented Aluminum Switch */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px', backgroundColor: 'rgba(0, 0, 0, 0.25)', padding: '4px', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
+              {pollingRates.map((p) => {
+                const isDisabled = isBT && p.disabledInBT;
+                const isSelected = polling === p.val;
+                return (
+                  <button
+                    key={p.val}
+                    disabled={isDisabled}
+                    onClick={() => {
+                      if (!isDisabled) {
+                        setPolling(p.val);
+                        if (onUpdatePollingRate) {
+                          onUpdatePollingRate(p.val);
+                        } else if (onUpdateDpi) {
+                          triggerUpdate({ polling_rate: p.val });
+                        }
+                      }
+                    }}
+                    style={{
+                      padding: '8px 0',
+                      borderRadius: '8px',
+                      border: isSelected ? '1px solid var(--accent-teal)' : '1px solid transparent',
+                      backgroundColor: isSelected ? 'var(--accent-teal)' : 'transparent',
+                      color: isSelected ? '#000000' : isDisabled ? 'var(--text-muted)' : 'var(--text-secondary)',
+                      fontWeight: isSelected ? 700 : 600,
+                      fontSize: '12px',
+                      opacity: isDisabled ? 0.35 : 1,
+                      cursor: isDisabled ? 'not-allowed' : 'pointer',
+                      boxShadow: isSelected ? '0 0 12px var(--accent-teal-glow)' : 'none',
+                    }}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
 
-          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: 'var(--text-primary)', fontSize: '13.5px', fontWeight: 500 }}>
-            <input
-              type="checkbox"
-              checked={motionSync}
-              onChange={(e) => {
-                const checked = e.target.checked;
-                updateSensorFlag(setMotionSync, 'motion_sync', checked);
-              }}
-              style={{ accentColor: 'var(--accent-logi-teal)', width: '16px', height: '16px', cursor: 'pointer' }}
-            />
-            Motion Sync
-          </label>
+        {/* Lift-Off Distance (LOD) Bay */}
+        <div className="double-bezel">
+          <div className="double-bezel-inner" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '16px', height: '100%' }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: '14.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                Lift-Off Distance (LOD)
+              </h3>
+              <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                Sensor tracking cutoff height when raised
+              </p>
+            </div>
 
-          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: 'var(--text-primary)', fontSize: '14px', fontWeight: 500 }}>
-            <input
-              type="checkbox"
-              checked={rippleControl}
-              onChange={(e) => {
-                const checked = e.target.checked;
-                updateSensorFlag(setRippleControl, 'ripple_control', checked);
-              }}
-              style={{ accentColor: 'var(--accent-logi-teal)', width: '16px', height: '16px', cursor: 'pointer' }}
-            />
-            Ripple Control
-          </label>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px', backgroundColor: 'rgba(0, 0, 0, 0.25)', padding: '4px', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
+              {[
+                { label: 'Low (1 mm)', val: 1 },
+                { label: 'High (2 mm)', val: 2 },
+              ].map((item) => {
+                const isSelected = lod === item.val;
+                return (
+                  <button
+                    key={item.val}
+                    onClick={() => {
+                      setLod(item.val);
+                      triggerUpdate({ lod: item.val });
+                      if (onSendCommand) onSendCommand(5, 1, [item.val]);
+                    }}
+                    style={{
+                      padding: '8px 0',
+                      borderRadius: '8px',
+                      border: isSelected ? '1px solid var(--accent-teal)' : '1px solid transparent',
+                      backgroundColor: isSelected ? 'var(--accent-teal)' : 'transparent',
+                      color: isSelected ? '#000000' : 'var(--text-secondary)',
+                      cursor: 'pointer',
+                      fontSize: '12.5px',
+                      fontWeight: isSelected ? 700 : 600,
+                      boxShadow: isSelected ? '0 0 12px var(--accent-teal-glow)' : 'none',
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </div>
 
+      {/* 3. Sleep Timer & Sensor Enhancements */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '20px' }}>
+        {/* Power Management */}
+        <div className="double-bezel">
+          <div className="double-bezel-inner" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '14.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                  Power Management
+                </h3>
+                <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                  Sleep mode idle delay
+                </p>
+              </div>
+              <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--accent-teal)' }}>
+                {sleepTimer} {sleepTimer === 1 ? 'min' : 'mins'}
+              </span>
+            </div>
 
+            <input
+              type="range"
+              className="precision-slider"
+              min="1"
+              max="10"
+              step="1"
+              value={sleepTimer}
+              onChange={(e) => {
+                const val = Number(e.target.value);
+                setSleepTimer(val);
+                triggerUpdate({ sleep_timer: val });
+                if (onSendCommand) {
+                  clearTimeout(sleepTimerTimer.current);
+                  sleepTimerTimer.current = setTimeout(() => onSendCommand(7, 1, [val, 1, 1]), 250);
+                }
+              }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--text-muted)' }}>
+              <span>1 min</span>
+              <span>5 mins</span>
+              <span>10 mins</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Sensor Processing Flags */}
+        <div className="double-bezel">
+          <div className="double-bezel-inner" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: '14.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                Sensor Calibration
+              </h3>
+              <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                Digital signal smoothing and path alignment
+              </p>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '4px' }}>
+              {[
+                { label: 'Angle Snap', state: angleSnap, setter: setAngleSnap, key: 'angle_snap' },
+                { label: 'Motion Sync', state: motionSync, setter: setMotionSync, key: 'motion_sync' },
+                { label: 'Ripple Control', state: rippleControl, setter: setRippleControl, key: 'ripple_control' },
+              ].map((flag) => (
+                <label
+                  key={flag.key}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    cursor: 'pointer',
+                    fontSize: '12.5px',
+                    fontWeight: 600,
+                    color: flag.state ? 'var(--text-primary)' : 'var(--text-muted)',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={flag.state}
+                    onChange={(e) => updateSensorFlag(flag.setter, flag.key, e.target.checked)}
+                    style={{
+                      width: '16px',
+                      height: '16px',
+                      accentColor: 'var(--accent-teal)',
+                      cursor: 'pointer',
+                    }}
+                  />
+                  {flag.label}
+                </label>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

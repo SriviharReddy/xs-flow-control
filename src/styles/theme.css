@@ -1,27 +1,55 @@
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
 :root {
-  --bg-main: #121212;
-  --bg-sidebar: #181818;
-  --bg-card: #222222;
-  --bg-hover: #2A2A2A;
-  --border-color: #2E2E2E;
-  --accent-logi-teal: #00E5A3;
-  --accent-logi-teal-hover: #00D094;
-  --text-primary: #FFFFFF;
-  --text-secondary: #9E9E9E;
-  --text-muted: #6E6E6E;
+  /* Logitech Options+ OLED Studio Palette */
+  --bg-canvas: #08080B;
+  --bg-surface: #0E0E14;
+  --bg-sidebar: #0B0B10;
+  --bg-titlebar: #08080B;
+  --bg-card: #13131A;
+  --bg-card-elevated: #181822;
+  --bg-card-outer: rgba(255, 255, 255, 0.03);
+  --bg-hover: rgba(255, 255, 255, 0.06);
+
+  /* Precision Hairline Borders */
+  --border-color: rgba(255, 255, 255, 0.07);
+  --border-subtle: rgba(255, 255, 255, 0.04);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --border-accent: rgba(0, 229, 163, 0.35);
+
+  /* Singular Brand Accent: Logitech Laser Teal */
+  --accent-teal: #00E5A3;
+  --accent-teal-hover: #00FFB5;
+  --accent-teal-glow: rgba(0, 229, 163, 0.22);
+  --accent-teal-subtle: rgba(0, 229, 163, 0.08);
+
+  /* High-Contrast Typography Hierarchy */
+  --text-primary: #F8F8FA;
+  --text-secondary: #9B9BA7;
+  --text-muted: #5C5C6A;
+
   --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
-  /* Legacy mappings for components */
-  --bg-primary: #121212;
-  --bg-secondary: #181818;
-  --card-bg: #222222;
-  --card-border: #2E2E2E;
-  --accent-teal: #00E5A3;
-  --accent-hover: #00D094;
-  --radius-card: 14px;
-  --radius-btn: 8px;
+  /* Spring Physics & Fluid Transitions */
+  --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --transition-fast: 160ms var(--ease-spring);
+  --transition-smooth: 280ms var(--ease-spring);
+  --transition-slow: 450ms var(--ease-spring);
+
+  /* Component Radii */
+  --radius-card: 18px;
+  --radius-inner: 14px;
+  --radius-btn: 10px;
+  --radius-pill: 9999px;
+
+  /* Legacy mappings */
+  --bg-main: var(--bg-canvas);
+  --bg-primary: var(--bg-canvas);
+  --bg-secondary: var(--bg-surface);
+  --card-bg: var(--bg-card);
+  --card-border: var(--border-color);
+  --accent-logi-teal: var(--accent-teal);
+  --accent-hover: var(--accent-teal-hover);
 }
 
 * {
@@ -33,19 +61,32 @@
 body {
   margin: 0;
   padding: 0;
-  background-color: var(--bg-main);
+  background-color: var(--bg-canvas);
   color: var(--text-primary);
   font-family: var(--font-sans);
   user-select: none;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.app-root {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  background-color: var(--bg-canvas);
   overflow: hidden;
 }
 
 .app-shell {
   display: flex;
-  width: 100vw;
-  height: 100vh;
-  background-color: var(--bg-main);
+  flex: 1;
+  width: 100%;
+  height: calc(100vh - 36px);
+  background-color: var(--bg-canvas);
   overflow: hidden;
+  position: relative;
 }
 
 .main-stage {
@@ -53,19 +94,112 @@ body {
   display: flex;
   flex-direction: column;
   position: relative;
-  height: 100vh;
+  height: 100%;
   overflow-y: auto;
-  background-color: var(--bg-main);
+  background: radial-gradient(ellipse at 50% 25%, rgba(0, 229, 163, 0.035) 0%, rgba(14, 14, 20, 0.4) 45%, var(--bg-canvas) 100%);
+}
+
+/* Custom TitleBar Controls */
+.titlebar-btn:hover {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+  color: #FFFFFF !important;
+}
+
+.titlebar-btn-close:hover {
+  background-color: #E81123 !important;
+  color: #FFFFFF !important;
+}
+
+/* Double-Bezel Hardware Card Architecture */
+.double-bezel {
+  background-color: var(--bg-card-outer);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+  padding: 5px;
+  transition: border-color var(--transition-smooth), transform var(--transition-smooth), box-shadow var(--transition-smooth);
+}
+
+.double-bezel:hover {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.double-bezel-inner {
+  background-color: var(--bg-card);
+  border-radius: var(--radius-inner);
+  padding: 24px;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.05), 0 4px 20px rgba(0, 0, 0, 0.3);
+}
+
+/* Floating Frosted Glass Drawer */
+.frosted-glass-drawer {
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  background: rgba(12, 12, 18, 0.88);
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: -15px 0 45px rgba(0, 0, 0, 0.65);
+}
+
+/* Precision Slider Styling */
+input[type='range'].precision-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 3px;
+  outline: none;
+  cursor: pointer;
+  position: relative;
+  transition: background var(--transition-fast);
+}
+
+input[type='range'].precision-slider:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+input[type='range'].precision-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #000000;
+  border: 2px solid var(--accent-teal);
+  box-shadow: 0 0 12px var(--accent-teal-glow), 0 2px 6px rgba(0, 0, 0, 0.6);
+  cursor: grab;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+input[type='range'].precision-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+  box-shadow: 0 0 18px rgba(0, 229, 163, 0.5), 0 2px 8px rgba(0, 0, 0, 0.7);
+}
+
+input[type='range'].precision-slider::-webkit-slider-thumb:active {
+  cursor: grabbing;
+  transform: scale(1.05);
+}
+
+/* Interactive Tactile Micro-Physics */
+button {
+  transition: transform var(--transition-fast), background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+button:active {
+  transform: scale(0.98);
 }
 
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
+  width: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: var(--bg-main);
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--border-color);
-  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.10);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.20);
 }
