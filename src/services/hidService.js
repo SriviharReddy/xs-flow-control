@@ -40,10 +40,27 @@ class HidService {
     this.pollTimer = null;
     this.isConnecting = false;
     this.initialized = false;
+    this.stages = null;
+    this.activeStageIdx = 1;
 
     this.handleInputReport = this.handleInputReport.bind(this);
     this.handleConnect = this.handleConnect.bind(this);
     this.handleDisconnect = this.handleDisconnect.bind(this);
+  }
+
+  /**
+   * Sync configured DPI stages and active index to resolve DPI values from telemetry.
+   */
+  setDpiStages(stages, activeIdx) {
+    this.stages = stages;
+    if (typeof activeIdx === 'number') {
+      this.activeStageIdx = activeIdx;
+    }
+    const currentDpi = stages?.[this.activeStageIdx]?.dpi || this.status.current_dpi;
+    this.updateStatus({
+      current_dpi: currentDpi,
+      current_level: this.activeStageIdx,
+    });
   }
 
   /**
@@ -286,6 +303,8 @@ class HidService {
     else if (sensorType === 0x11) sensorName = 'PAW3311';
     else if (sensorType === 0x95) sensorName = 'PAW3395';
 
+    const currentDpi = this.stages?.[currentLevel]?.dpi || this.status.current_dpi;
+
     this.updateStatus({
       connected: true,
       writable: true,
@@ -293,6 +312,7 @@ class HidService {
       battery_level: batteryLevel,
       battery_status: batteryStatus,
       current_level: currentLevel,
+      current_dpi: currentDpi,
       polling_rate: pollingRate,
       light_effect_mode: lightEffectMode,
       sensor_type: sensorType,

@@ -12,6 +12,8 @@ const DEFAULT_STAGES = [
 
 export default function PointAndScroll({
   dpiSettings = {},
+  dpiConfig,
+  onDpiConfigChange,
   onUpdateDpi,
   onUpdatePollingRate,
   onSendDpiTable,
@@ -21,11 +23,25 @@ export default function PointAndScroll({
   onAttemptChange,
 }) {
   const isBT = dpiSettings.connection_mode === 'BT';
-  const [totalStages, setTotalStages] = useState(7);
-  const [activeStageIdx, setActiveStageIdx] = useState(1); // Stage 2 (1600 DPI)
-  const [selectedEditIdx, setSelectedEditIdx] = useState(1);
-  const [stages, setStages] = useState(DEFAULT_STAGES);
 
+  const stages = dpiConfig?.stages || DEFAULT_STAGES;
+  const totalStages = dpiConfig?.totalStages ?? 7;
+  const activeStageIdx = dpiConfig?.activeStageIdx ?? 1;
+  const selectedEditIdx = dpiConfig?.selectedEditIdx ?? 1;
+
+  const setTotalStages = (count) => {
+    const nextActive = activeStageIdx >= count ? count - 1 : activeStageIdx;
+    const nextEdit = selectedEditIdx >= count ? count - 1 : selectedEditIdx;
+    onDpiConfigChange?.({ totalStages: count, activeStageIdx: nextActive, selectedEditIdx: nextEdit });
+  };
+
+  const setActiveStageIdx = (idx) => {
+    onDpiConfigChange?.({ activeStageIdx: idx });
+  };
+
+  const setSelectedEditIdx = (idx) => {
+    onDpiConfigChange?.({ selectedEditIdx: idx });
+  };
   const [polling, setPolling] = useState(dpiSettings.polling_rate || 1000);
   const [lod, setLod] = useState(dpiSettings.lod || 1);
   const [sleepTimer, setSleepTimer] = useState(dpiSettings.sleep_timer || 1);
@@ -35,10 +51,14 @@ export default function PointAndScroll({
 
   // Sync state if device reports active DPI stage from telemetry
   useEffect(() => {
-    if (typeof dpiSettings.current_level === 'number' && dpiSettings.current_level < totalStages) {
-      setActiveStageIdx(dpiSettings.current_level);
+    if (
+      typeof dpiSettings.current_level === 'number' &&
+      dpiSettings.current_level < totalStages &&
+      dpiSettings.current_level !== activeStageIdx
+    ) {
+      onDpiConfigChange?.({ activeStageIdx: dpiSettings.current_level });
     }
-  }, [dpiSettings.current_level, totalStages]);
+  }, [dpiSettings.current_level, totalStages, activeStageIdx, onDpiConfigChange]);
 
   // Bluetooth mode guard: cap polling rate at 250Hz max per hardware specification
   useEffect(() => {
@@ -96,20 +116,19 @@ export default function PointAndScroll({
       if (onAttemptChange) onAttemptChange();
       return;
     }
-    setStages((prev) => {
-      const next = prev.map((s, idx) => (idx === selectedEditIdx ? { ...s, dpi: newDpi } : s));
-      sendDpiTableDebounced(next, activeStageIdx);
-      return next;
-    });
+    const nextStages = stages.map((s, idx) => (idx === selectedEditIdx ? { ...s, dpi: newDpi } : s));
+    onDpiConfigChange?.({ stages: nextStages });
+    sendDpiTableDebounced(nextStages, activeStageIdx);
     triggerUpdate({ current_dpi: newDpi });
   };
+
   const updateStageColor = (color) => {
     if (!isConnected) {
       if (onAttemptChange) onAttemptChange();
       return;
     }
     const nextStages = stages.map((s, idx) => (idx === selectedEditIdx ? { ...s, color } : s));
-    setStages(nextStages);
+    onDpiConfigChange?.({ stages: nextStages });
     if (onSendLedColors) {
       onSendLedColors(nextStages);
     }

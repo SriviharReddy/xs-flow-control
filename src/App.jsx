@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import TitleBar from './components/TitleBar';
 import Header from './components/Header';
 import MouseBlueprint from './components/MouseBlueprint';
@@ -11,19 +11,65 @@ import Toast from './components/Toast';
 import { hidService } from './services/hidService';
 import './styles/theme.css';
 
+const DPI_STORAGE_KEY = 'xsflow_dpi_config';
+
+const DEFAULT_DPI_STAGES = [
+  { level: 1, dpi: 800, color: '#FF4444', enabled: true },
+  { level: 2, dpi: 1600, color: '#00E5A3', enabled: true },
+  { level: 3, dpi: 2000, color: '#FFB020', enabled: true },
+  { level: 4, dpi: 2400, color: '#FFE040', enabled: true },
+  { level: 5, dpi: 3200, color: '#38BDF8', enabled: true },
+  { level: 6, dpi: 6400, color: '#E879F9', enabled: true },
+  { level: 7, dpi: 8000, color: '#F8FAFC', enabled: true },
+];
+
+const loadSavedDpiConfig = () => {
+  try {
+    const raw = window.localStorage.getItem(DPI_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.stages)) {
+        return {
+          stages: parsed.stages,
+          totalStages: typeof parsed.totalStages === 'number' ? parsed.totalStages : 7,
+          activeStageIdx: typeof parsed.activeStageIdx === 'number' ? parsed.activeStageIdx : 1,
+          selectedEditIdx: typeof parsed.selectedEditIdx === 'number' ? parsed.selectedEditIdx : 1,
+        };
+      }
+    }
+  } catch (_) {}
+  return {
+    stages: DEFAULT_DPI_STAGES,
+    totalStages: 7,
+    activeStageIdx: 1,
+    selectedEditIdx: 1,
+  };
+};
+
 export default function App() {
   const [activeTab, setActiveTab] = useState('buttons');
   const [selectedButton, setSelectedButton] = useState('button1');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
 
-  const [status, setStatus] = useState(hidService.getDeviceStatus());
+  // Centralized & Persisted DPI Configuration
+  const [dpiConfig, setDpiConfig] = useState(loadSavedDpiConfig);
+
+  const [status, setStatus] = useState(() => {
+    const initial = hidService.getDeviceStatus();
+    const currentDpi = dpiConfig.stages[dpiConfig.activeStageIdx]?.dpi || 1600;
+    return {
+      ...initial,
+      current_dpi: currentDpi,
+      current_level: dpiConfig.activeStageIdx,
+    };
+  });
 
   const triggerDisconnectedNotice = () => {
     setToastMessage('⚠️ Mouse Not Connected — Please connect the mouse to apply settings.');
   };
 
-  const closeToast = React.useCallback(() => setToastMessage(null), []);
+  const closeToast = useCallback(() => setToastMessage(null), []);
 
   const canConfigure = Boolean(status.connected);
 
@@ -31,6 +77,38 @@ export default function App() {
     close_to_tray: true,
     start_on_boot: false,
   });
+
+  // Sync DPI stages to hidService so incoming telemetry resolves real DPI numbers
+  useEffect(() => {
+    hidService.setDpiStages(dpiConfig.stages, dpiConfig.activeStageIdx);
+  }, [dpiConfig.stages, dpiConfig.activeStageIdx]);
+
+  // Handle updates to DPI stages & persist to localStorage
+  const handleDpiConfigChange = useCallback((partial) => {
+    setDpiConfig((prev) => {
+      const next = { ...prev, ...partial };
+      try {
+        window.localStorage.setItem(DPI_STORAGE_KEY, JSON.stringify(next));
+      } catch (_) {}
+
+      const activeDpi = next.stages[next.activeStageIdx]?.dpi || 1600;
+      hidService.setDpiStages(next.stages, next.activeStageIdx);
+
+      setStatus((prevStatus) => {
+        const updated = {
+          ...prevStatus,
+          current_level: next.activeStageIdx,
+          current_dpi: activeDpi,
+        };
+        if (typeof window !== 'undefined' && window.electronAPI?.updateTrayStatus) {
+          window.electronAPI.updateTrayStatus(updated);
+        }
+        return updated;
+      });
+
+      return next;
+    });
+  }, []);
 
   // Load persisted app preferences from Electron main process
   useEffect(() => {
@@ -62,10 +140,24 @@ export default function App() {
   // Initialize WebHID service and subscribe to telemetry updates
   useEffect(() => {
     const unsubscribe = hidService.subscribe((updatedStatus) => {
-      setStatus(updatedStatus);
-      if (typeof window !== 'undefined' && window.electronAPI?.updateTrayStatus) {
-        window.electronAPI.updateTrayStatus(updatedStatus);
-      }
+      setStatus((prev) => {
+        // Resolve DPI number from active stage index
+        const activeLevel = typeof updatedStatus.current_level === 'number'
+          ? updatedStatus.current_level
+          : prev.current_level;
+        const resolvedDpi = dpiConfig.stages[activeLevel]?.dpi || updatedStatus.current_dpi || prev.current_dpi;
+
+        const nextStatus = {
+          ...prev,
+          ...updatedStatus,
+          current_dpi: resolvedDpi,
+        };
+
+        if (typeof window !== 'undefined' && window.electronAPI?.updateTrayStatus) {
+          window.electronAPI.updateTrayStatus(nextStatus);
+        }
+        return nextStatus;
+      });
     });
 
     hidService.init().catch((err) => {
@@ -75,7 +167,7 @@ export default function App() {
     return () => {
       unsubscribe();
     };
-  }, []);
+  }, [dpiConfig.stages]);
 
   const handleSelectButton = (id) => {
     setSelectedButton(id);
@@ -102,9 +194,6 @@ export default function App() {
     }
   };
 
-  // Button configuration is written as a full map (like the vendor app):
-  // cmd 1 with all button codes; 9 buttons per packet (actionId 2 for the
-  // first packet, 18 for the second when > 9 buttons).
   const BUTTON_SLOT_ORDER = ['button1', 'button2', 'button3', 'button4', 'button5', 'button6', 'button7', 'button8', 'button9'];
 
   const handleAssignAction = async (buttonId, action) => {
@@ -127,12 +216,15 @@ export default function App() {
 
   const handleUpdatePollingRate = async (rate) => {
     if (!(await handleSendCommand(4, 1, [POLLING_RATE_CODES[rate]]))) return;
-    setStatus((prev) => ({ ...prev, polling_rate: rate }));
+    setStatus((prev) => {
+      const next = { ...prev, polling_rate: rate };
+      if (typeof window !== 'undefined' && window.electronAPI?.updateTrayStatus) {
+        window.electronAPI.updateTrayStatus(next);
+      }
+      return next;
+    });
   };
 
-  // DPI (cmd 2) expects the full stage table: [activeStage, stageMask,
-  // 8 x (dpiLow, dpiHigh)] with dpi encoded as dpi/50-1 on PAW3395/PAW3311
-  // sensors and dpi/100-1 otherwise (per vendor app).
   const encodeDpi = (dpi, sensorType) => {
     const step = sensorType === 0x95 || sensorType === 0x50 ? 50 : 100;
     return Math.max(0, Math.floor(dpi / step) - 1) & 0xFFFF;
@@ -140,7 +232,13 @@ export default function App() {
 
   const handleUpdateDpi = async (newSettings) => {
     if (!ensureConfigurable()) return;
-    setStatus((prev) => ({ ...prev, ...newSettings }));
+    setStatus((prev) => {
+      const next = { ...prev, ...newSettings };
+      if (typeof window !== 'undefined' && window.electronAPI?.updateTrayStatus) {
+        window.electronAPI.updateTrayStatus(next);
+      }
+      return next;
+    });
   };
 
   const handleSendDpiTable = async ({ stages, activeIdx, sensorType }) => {
@@ -151,12 +249,22 @@ export default function App() {
       const v = encoded[i] ?? encodeDpi(stages[stages.length - 1]?.dpi ?? 1600, sensorType);
       data.push(v & 0xFF, (v >> 8) & 0xFF);
     }
+
+    // Persist and update active DPI number immediately
+    const nextDpi = stages[activeIdx]?.dpi || 1600;
+    handleDpiConfigChange({
+      stages,
+      activeStageIdx: activeIdx,
+    });
+
     const ok = await handleSendCommand(2, 2, data);
     if (!ok) return;
+
     await new Promise((resolve) => setTimeout(resolve, 200));
     await handleSendCommand(2, 18, data);
     await handleSendLedColors(stages);
   };
+
   const handleSendLedColors = async (stages) => {
     const data = [];
     for (let i = 0; i < 8; i++) {
@@ -185,69 +293,91 @@ export default function App() {
         {/* Logitech Options+ Style Left Sidebar */}
         <Header status={status} activeTab={activeTab} setActiveTab={setActiveTab} />
 
-        {/* Main Content Stage */}
+        {/* Main Content Stage with Permanent View Mounting */}
         <main className="main-stage">
           {!status.connected && <DisconnectedBanner />}
-          {activeTab === 'buttons' && (
-            <div style={{ flex: 1, position: 'relative', width: '100%', height: '100%' }}>
-              <MouseBlueprint
-                buttons={buttons}
-                selectedButton={selectedButton}
-                onSelectButton={handleSelectButton}
-              />
-              <ActionDrawer
-                isOpen={isDrawerOpen}
-                onClose={() => setIsDrawerOpen(false)}
-                selectedButton={selectedButton}
-                buttons={buttons}
-                onAssignAction={handleAssignAction}
-                isConnected={status.connected}
-                onAttemptChange={triggerDisconnectedNotice}
-              />
-            </div>
-          )}
 
-          {activeTab === 'point-and-scroll' && (
-            <div style={{ padding: '32px 40px' }}>
-              <PointAndScroll
-                dpiSettings={status}
-                onUpdateDpi={handleUpdateDpi}
-                onUpdatePollingRate={handleUpdatePollingRate}
-                onSendDpiTable={handleSendDpiTable}
-                onSendLedColors={handleSendLedColors}
-                onSendCommand={handleSendCommand}
-                isConnected={status.connected}
-                onAttemptChange={triggerDisconnectedNotice}
-              />
-            </div>
-          )}
+          {/* View 1: Buttons */}
+          <div
+            style={{
+              display: activeTab === 'buttons' ? 'flex' : 'none',
+              flex: 1,
+              position: 'relative',
+              width: '100%',
+              height: '100%',
+            }}
+          >
+            <MouseBlueprint
+              buttons={buttons}
+              selectedButton={selectedButton}
+              onSelectButton={handleSelectButton}
+            />
+            <ActionDrawer
+              isOpen={isDrawerOpen}
+              onClose={() => setIsDrawerOpen(false)}
+              selectedButton={selectedButton}
+              buttons={buttons}
+              onAssignAction={handleAssignAction}
+              isConnected={status.connected}
+              onAttemptChange={triggerDisconnectedNotice}
+            />
+          </div>
 
-          {activeTab === 'profiles' && (
-            <div style={{ padding: '32px 40px' }}>
-              <Profiles
-                onFlashHardware={handleFlashHardware}
-                isConnected={status.connected}
-                onAttemptChange={triggerDisconnectedNotice}
-              />
-            </div>
-          )}
+          {/* View 2: Performance (DPI and Scroll) */}
+          <div
+            style={{
+              display: activeTab === 'point-and-scroll' ? 'block' : 'none',
+              padding: '32px 40px',
+            }}
+          >
+            <PointAndScroll
+              dpiSettings={status}
+              dpiConfig={dpiConfig}
+              onDpiConfigChange={handleDpiConfigChange}
+              onUpdateDpi={handleUpdateDpi}
+              onUpdatePollingRate={handleUpdatePollingRate}
+              onSendDpiTable={handleSendDpiTable}
+              onSendLedColors={handleSendLedColors}
+              onSendCommand={handleSendCommand}
+              isConnected={status.connected}
+              onAttemptChange={triggerDisconnectedNotice}
+            />
+          </div>
 
-          {activeTab === 'settings' && (
-            <div style={{ padding: '32px 40px' }}>
-              <AppSettings
-                config={config}
-                onUpdateConfig={(newCfg) => {
-                  setConfig(newCfg);
-                  if (typeof window !== 'undefined' && window.electronAPI?.setConfig) {
-                    window.electronAPI.setConfig(newCfg).catch((err) => {
-                      console.warn('[Electron IPC] setConfig failed:', err);
-                      setToastMessage(`⚠️ Failed to save settings — ${err}`);
-                    });
-                  }
-                }}
-              />
-            </div>
-          )}
+          {/* View 3: Profiles */}
+          <div
+            style={{
+              display: activeTab === 'profiles' ? 'block' : 'none',
+              padding: '32px 40px',
+            }}
+          >
+            <Profiles
+              onFlashHardware={handleFlashHardware}
+              isConnected={status.connected}
+              onAttemptChange={triggerDisconnectedNotice}
+            />
+          </div>
+
+          {/* View 4: App Settings */}
+          <div
+            style={{
+              display: activeTab === 'settings' ? 'block' : 'none',
+              padding: '32px 40px',
+            }}
+          >
+            <AppSettings
+              config={config}
+              onUpdateConfig={(newCfg) => {
+                setConfig(newCfg);
+                if (typeof window !== 'undefined' && window.electronAPI?.setConfig) {
+                  window.electronAPI.setConfig(newCfg).catch((err) => {
+                    console.warn('[Electron IPC] setConfig failed:', err);
+                    setToastMessage(`⚠️ Failed to save settings — ${err}`);
+                  });
+                }
+              }}
+            />
+          </div>
         </main>
 
         {toastMessage && (
