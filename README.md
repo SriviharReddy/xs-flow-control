@@ -21,7 +21,7 @@
 Interactive key remapping with central studio illumination, laser hairline callout rays, glowing contact pins, and real-time Bluetooth LE telemetry.
 
 <div align="center">
-  <img src="docs/screenshots/buttons-view.png" width="100%" alt="XS Flow Control - Hardware Blueprint Stage" />
+  <img src="docs/screenshots/buttons-view.webp" width="100%" alt="XS Flow Control - Hardware Blueprint Stage" />
 </div>
 
 <br/>
@@ -30,7 +30,7 @@ Interactive key remapping with central studio illumination, laser hairline callo
 Multi-stage DPI switcher, fine-adjust precision scrub rail with notch markers, per-stage RGB LED color customizer (8 curated swatches + custom color wheel), and double-bezel sensor calibration bays.
 
 <div align="center">
-  <img src="docs/screenshots/performance-view.png" width="100%" alt="XS Flow Control - Performance Deck" />
+  <img src="docs/screenshots/performance-view.webp" width="100%" alt="XS Flow Control - Performance Deck" />
 </div>
 
 ---
