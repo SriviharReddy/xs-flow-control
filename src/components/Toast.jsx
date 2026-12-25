@@ -8,7 +8,16 @@ const AlertIcon = () => (
   </svg>
 );
 
+const CheckIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#00E5A3" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="10" />
+    <path d="m9 12 2 2 4-4" />
+  </svg>
+);
+
 export default function Toast({ message, onClose }) {
+  const isSuccess = typeof message === 'string' && message.trim().startsWith('✅');
+
   useEffect(() => {
     const timer = setTimeout(() => {
       onClose();
@@ -25,7 +34,7 @@ export default function Toast({ message, onClose }) {
       alignItems: 'center',
       gap: '12px',
       backgroundColor: '#1E1E1E',
-      border: '1px solid #EF4444',
+      border: `1px solid ${isSuccess ? '#00E5A3' : '#EF4444'}`,
       padding: '14px 20px',
       borderRadius: '10px',
       boxShadow: '0 10px 25px rgba(0,0,0,0.5)',
@@ -35,7 +44,7 @@ export default function Toast({ message, onClose }) {
       fontWeight: 600,
       animation: 'fadeIn 0.2s ease-out'
     }}>
-      <AlertIcon />
+      {isSuccess ? <CheckIcon /> : <AlertIcon />}
       <span>{message}</span>
       <button
         onClick={onClose}

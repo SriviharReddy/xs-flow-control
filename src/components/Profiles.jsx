@@ -20,7 +20,7 @@ const loadProfiles = () => {
   ];
 };
 
-export default function Profiles({ onFlashHardware, isConnected = true, onAttemptChange }) {
+export default function Profiles({ onFlashHardware, getCurrentSnapshot, isConnected = true, onAttemptChange }) {
   const [profileName, setProfileName] = useState('');
   const [savedProfiles, setSavedProfiles] = useState(loadProfiles);
 
@@ -35,10 +35,12 @@ export default function Profiles({ onFlashHardware, isConnected = true, onAttemp
 
   const handleSave = () => {
     if (profileName.trim()) {
+      const snapshot = typeof getCurrentSnapshot === 'function' ? getCurrentSnapshot() : null;
       const newProfile = {
         id: String(Date.now()),
         name: profileName.trim(),
         created: new Date().toISOString().split('T')[0],
+        ...(snapshot ? { snapshot } : {}),
       };
       persistProfiles([...savedProfiles, newProfile]);
       setProfileName('');

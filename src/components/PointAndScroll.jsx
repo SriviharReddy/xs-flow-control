@@ -29,13 +29,24 @@ export default function PointAndScroll({
   const activeStageIdx = dpiConfig?.activeStageIdx ?? 1;
   const selectedEditIdx = dpiConfig?.selectedEditIdx ?? 1;
 
+  const lastLocalStageChangeAt = useRef(0);
+
   const setTotalStages = (count) => {
     const nextActive = activeStageIdx >= count ? count - 1 : activeStageIdx;
     const nextEdit = selectedEditIdx >= count ? count - 1 : selectedEditIdx;
+    lastLocalStageChangeAt.current = Date.now();
     onDpiConfigChange?.({ totalStages: count, activeStageIdx: nextActive, selectedEditIdx: nextEdit });
+    if (isConnected && onSendDpiTable) {
+      onSendDpiTable({
+        stages: stages.slice(0, count),
+        activeIdx: nextActive,
+        sensorType: dpiSettings.sensor_type,
+      });
+    }
   };
 
   const setActiveStageIdx = (idx) => {
+    lastLocalStageChangeAt.current = Date.now();
     onDpiConfigChange?.({ activeStageIdx: idx });
   };
 
@@ -50,7 +61,9 @@ export default function PointAndScroll({
   const [rippleControl, setRippleControl] = useState(dpiSettings.ripple_control || false);
 
   // Sync state if device reports active DPI stage from telemetry
+  // Skip briefly after a local click so an in-flight BLE report does not snap the UI back.
   useEffect(() => {
+    if (Date.now() - lastLocalStageChangeAt.current < 2500) return;
     if (
       typeof dpiSettings.current_level === 'number' &&
       dpiSettings.current_level < totalStages &&
@@ -59,6 +72,14 @@ export default function PointAndScroll({
       onDpiConfigChange?.({ activeStageIdx: dpiSettings.current_level });
     }
   }, [dpiSettings.current_level, totalStages, activeStageIdx, onDpiConfigChange]);
+
+  // Sync polling rate from incoming telemetry while preserving the 250Hz BLE cap
+  useEffect(() => {
+    if (typeof dpiSettings.polling_rate === 'number' && dpiSettings.polling_rate > 0) {
+      const nextRate = isBT && dpiSettings.polling_rate > 250 ? 250 : dpiSettings.polling_rate;
+      setPolling(nextRate);
+    }
+  }, [dpiSettings.polling_rate, isBT]);
 
   // Bluetooth mode guard: cap polling rate at 250Hz max per hardware specification
   useEffect(() => {
@@ -187,8 +208,6 @@ export default function PointAndScroll({
                 onChange={(e) => {
                   const count = Number(e.target.value);
                   setTotalStages(count);
-                  if (activeStageIdx >= count) setActiveStageIdx(count - 1);
-                  if (selectedEditIdx >= count) setSelectedEditIdx(count - 1);
                 }}
                 style={{
                   backgroundColor: 'rgba(255, 255, 255, 0.05)',
@@ -326,6 +345,13 @@ export default function PointAndScroll({
                         setSelectedEditIdx(idx);
                         setActiveStageIdx(idx);
                         triggerUpdate({ current_dpi: stg.dpi });
+                        if (onSendDpiTable) {
+                          onSendDpiTable({
+                            stages: stages.slice(0, totalStages),
+                            activeIdx: idx,
+                            sensorType: dpiSettings.sensor_type,
+                          });
+                        }
                       }}
                       style={{
                         position: 'absolute',

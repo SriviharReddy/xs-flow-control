@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import TitleBar from './components/TitleBar';
 import Header from './components/Header';
 import MouseBlueprint from './components/MouseBlueprint';
@@ -54,6 +54,7 @@ export default function App() {
 
   // Centralized & Persisted DPI Configuration
   const [dpiConfig, setDpiConfig] = useState(loadSavedDpiConfig);
+  const stagesRef = useRef(dpiConfig.stages);
 
   const [status, setStatus] = useState(() => {
     const initial = hidService.getDeviceStatus();
@@ -80,6 +81,7 @@ export default function App() {
 
   // Sync DPI stages to hidService so incoming telemetry resolves real DPI numbers
   useEffect(() => {
+    stagesRef.current = dpiConfig.stages;
     hidService.setDpiStages(dpiConfig.stages, dpiConfig.activeStageIdx);
   }, [dpiConfig.stages, dpiConfig.activeStageIdx]);
 
@@ -87,6 +89,7 @@ export default function App() {
   const handleDpiConfigChange = useCallback((partial) => {
     setDpiConfig((prev) => {
       const next = { ...prev, ...partial };
+      stagesRef.current = next.stages;
       try {
         window.localStorage.setItem(DPI_STORAGE_KEY, JSON.stringify(next));
       } catch (_) {}
@@ -128,24 +131,23 @@ export default function App() {
     button1: { name: 'Left Click', code: [16, 1, 0] },
     button2: { name: 'Right Click', code: [16, 2, 0] },
     button3: { name: 'Middle Click', code: [16, 4, 0] },
-    button4: { name: 'Mode Switch', code: [48, 50, 2] },
+    button4: { name: 'Mode Switch', code: [96, 1, 0] },
     button5: { name: 'DPI Cycle', code: [64, 1, 0] },
     button6: { name: 'Forward', code: [16, 16, 0] },
     button7: { name: 'Backward', code: [16, 8, 0] },
     button8: { name: 'Tilt Left', code: [16, 32, 0] },
     button9: { name: 'Tilt Right', code: [16, 64, 0] },
-    button10: { name: 'Bottom Mode', code: [48, 50, 2] },
+    button10: { name: 'Bottom Mode', code: [96, 1, 0] },
   });
 
-  // Initialize WebHID service and subscribe to telemetry updates
+  // Initialize WebHID service and subscribe to telemetry updates once
   useEffect(() => {
     const unsubscribe = hidService.subscribe((updatedStatus) => {
       setStatus((prev) => {
-        // Resolve DPI number from active stage index
         const activeLevel = typeof updatedStatus.current_level === 'number'
           ? updatedStatus.current_level
           : prev.current_level;
-        const resolvedDpi = dpiConfig.stages[activeLevel]?.dpi || updatedStatus.current_dpi || prev.current_dpi;
+        const resolvedDpi = stagesRef.current[activeLevel]?.dpi || updatedStatus.current_dpi || prev.current_dpi;
 
         const nextStatus = {
           ...prev,
@@ -167,7 +169,7 @@ export default function App() {
     return () => {
       unsubscribe();
     };
-  }, [dpiConfig.stages]);
+  }, []);
 
   const handleSelectButton = (id) => {
     setSelectedButton(id);
@@ -204,12 +206,13 @@ export default function App() {
     const first = BUTTON_SLOT_ORDER.flatMap((id) => slotCode(id));
     const second = slotCode('button10');
 
-    setButtons(next);
     // cmd 1, actionId 2: hardware slots 0-8 (buttons 1-9)
     const ok = await handleSendCommand(1, 2, first);
     if (!ok) return;
     // cmd 1, actionId 18: hardware slots 9+ (button 10)
-    await handleSendCommand(1, 18, second);
+    const ok2 = await handleSendCommand(1, 18, second);
+    if (!ok2) return;
+    setButtons(next);
   };
 
   const POLLING_RATE_CODES = { 125: 8, 250: 4, 500: 2, 1000: 1 };
@@ -251,7 +254,6 @@ export default function App() {
     }
 
     // Persist and update active DPI number immediately
-    const nextDpi = stages[activeIdx]?.dpi || 1600;
     handleDpiConfigChange({
       stages,
       activeStageIdx: activeIdx,
@@ -278,10 +280,67 @@ export default function App() {
     await handleSendCommand(3, 1, data);
   };
 
+  const getCurrentProfileSnapshot = () => ({
+    buttons,
+    dpiConfig,
+    polling_rate: status.polling_rate,
+    lod: status.lod,
+    sleep_timer: status.sleep_timer,
+    angle_snap: status.angle_snap,
+    motion_sync: status.motion_sync,
+    ripple_control: status.ripple_control,
+  });
+
   const handleFlashHardware = async (profile) => {
+    if (!ensureConfigurable()) return;
+
+    const snap = profile?.snapshot;
+    if (snap) {
+      if (snap.buttons && typeof snap.buttons === 'object') {
+        const slotCode = (id) => snap.buttons[id]?.code || [255, 255, 255];
+        const first = BUTTON_SLOT_ORDER.flatMap((id) => slotCode(id));
+        if (!(await handleSendCommand(1, 2, first))) return;
+        if (!(await handleSendCommand(1, 18, slotCode('button10')))) return;
+        setButtons(snap.buttons);
+      }
+      if (snap.dpiConfig?.stages) {
+        const count = snap.dpiConfig.totalStages ?? snap.dpiConfig.stages.length;
+        const activeIdx = Math.min(snap.dpiConfig.activeStageIdx ?? 1, count - 1);
+        handleDpiConfigChange(snap.dpiConfig);
+        await handleSendDpiTable({
+          stages: snap.dpiConfig.stages.slice(0, count),
+          activeIdx,
+          sensorType: status.sensor_type,
+        });
+      }
+      if (typeof snap.polling_rate === 'number') {
+        const clamped = status.connection_mode === 'BT' ? Math.min(snap.polling_rate, 250) : snap.polling_rate;
+        if (POLLING_RATE_CODES[clamped]) {
+          await handleUpdatePollingRate(clamped);
+        }
+      }
+      if (typeof snap.lod === 'number') {
+        await handleSendCommand(5, 1, [snap.lod]);
+      }
+      if (typeof snap.sleep_timer === 'number') {
+        await handleSendCommand(7, 1, [snap.sleep_timer, 1, 1]);
+      }
+      if (
+        typeof snap.angle_snap === 'boolean' ||
+        typeof snap.motion_sync === 'boolean' ||
+        typeof snap.ripple_control === 'boolean'
+      ) {
+        await handleSendCommand(8, 1, [
+          snap.angle_snap ? 1 : 0,
+          snap.motion_sync ? 1 : 0,
+          snap.ripple_control ? 1 : 0,
+        ]);
+      }
+    }
+
     const ok = await handleSendCommand(15, 1, [255]);
     if (!ok) return;
-    alert(`Flashing profile "${profile.name}" directly to mouse EEPROM hardware memory...`);
+    setToastMessage(`✅ Profile "${profile.name}" flashed to mouse EEPROM.`);
   };
 
   return (
@@ -353,6 +412,7 @@ export default function App() {
           >
             <Profiles
               onFlashHardware={handleFlashHardware}
+              getCurrentSnapshot={getCurrentProfileSnapshot}
               isConnected={status.connected}
               onAttemptChange={triggerDisconnectedNotice}
             />
