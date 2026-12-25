@@ -341,3 +341,33 @@ test('HidService serializes concurrent sendCommand calls through ioQueue', async
     svc.cleanupDevice();
   }
 });
+
+test('HidService sendCommand reconnects without deadlocking ioQueue and shares in-flight connect', async () => {
+  const { col05, col06 } = makeBlePair();
+  let getDevicesCalls = 0;
+  const hid = {
+    ...makeMockHid([col05, col06]),
+    async getDevices() {
+      getDevicesCalls += 1;
+      await new Promise((r) => setTimeout(r, 10));
+      return [col05, col06];
+    },
+  };
+  const svc = new HidService({ hid, sleepFn: async () => {} });
+  try {
+    // Device is disconnected initially; both concurrent sends must share one reconnect
+    // and complete without deadlocking against connectDevice()'s pollStatusReport().
+    const results = await Promise.all([
+      svc.sendCommand(4, 1, [4]),
+      svc.sendCommand(5, 1, [1]),
+    ]);
+    assert.deepEqual(results, [true, true]);
+    assert.equal(getDevicesCalls, 1);
+    assert.equal(col06.opened, true);
+    assert.equal(col05.opened, true);
+    assert.equal(col06.calls.filter((c) => c.op === 'receiveFeatureReport' && c.reportId === 5).length, 1);
+    assert.equal(col06.calls.filter((c) => c.op === 'sendFeatureReport').length, 2);
+  } finally {
+    svc.cleanupDevice();
+  }
+});

@@ -1,63 +1,64 @@
 import React, { useEffect } from 'react';
-
-const AlertIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#EF4444" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10" />
-    <line x1="12" y1="8" x2="12" y2="12" />
-    <line x1="12" y1="16" x2="12.01" y2="16" />
-  </svg>
-);
-
-const CheckIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#00E5A3" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10" />
-    <path d="m9 12 2 2 4-4" />
-  </svg>
-);
+import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 
 export default function Toast({ message, onClose }) {
   const isSuccess = typeof message === 'string' && message.trim().startsWith('✅');
+  const displayMessage = typeof message === 'string'
+    ? message.replace(/^(✅|⚠️)\s*/, '')
+    : message;
 
   useEffect(() => {
     const timer = setTimeout(() => {
       onClose();
-    }, 3000);
+    }, 3500);
     return () => clearTimeout(timer);
   }, [onClose]);
 
   return (
-    <div style={{
-      position: 'fixed',
-      bottom: '24px',
-      right: '24px',
-      display: 'flex',
-      alignItems: 'center',
-      gap: '12px',
-      backgroundColor: '#1E1E1E',
-      border: `1px solid ${isSuccess ? '#00E5A3' : '#EF4444'}`,
-      padding: '14px 20px',
-      borderRadius: '10px',
-      boxShadow: '0 10px 25px rgba(0,0,0,0.5)',
-      zIndex: 1000,
-      color: 'var(--text-primary)',
-      fontSize: '13px',
-      fontWeight: 600,
-      animation: 'fadeIn 0.2s ease-out'
-    }}>
-      {isSuccess ? <CheckIcon /> : <AlertIcon />}
-      <span>{message}</span>
+    <div
+      style={{
+        position: 'fixed',
+        bottom: '24px',
+        right: '24px',
+        display: 'flex',
+        alignItems: 'center',
+        gap: '10px',
+        backgroundColor: '#15151C',
+        border: `1px solid ${isSuccess ? 'var(--border-accent)' : 'var(--status-error-border)'}`,
+        padding: '11px 14px',
+        borderRadius: '11px',
+        boxShadow: '0 12px 32px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05)',
+        zIndex: 10000,
+        color: 'var(--text-primary)',
+        fontSize: '12.5px',
+        fontWeight: 500,
+        maxWidth: '420px',
+        animation: 'fadeIn 0.2s var(--ease-spring)',
+      }}
+    >
+      {isSuccess ? (
+        <CheckCircle2 size={16} color="var(--accent-teal)" style={{ flexShrink: 0 }} />
+      ) : (
+        <AlertCircle size={16} color="var(--status-error)" style={{ flexShrink: 0 }} />
+      )}
+      <span style={{ lineHeight: 1.4 }}>{displayMessage}</span>
       <button
         onClick={onClose}
+        aria-label="Dismiss notification"
         style={{
-          background: 'none',
+          background: 'transparent',
           border: 'none',
-          color: 'var(--text-secondary)',
+          color: 'var(--text-muted)',
           cursor: 'pointer',
-          marginLeft: '8px',
-          fontSize: '14px'
+          marginLeft: '4px',
+          padding: '2px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderRadius: '4px',
         }}
       >
-        ✕
+        <X size={14} />
       </button>
     </div>
   );

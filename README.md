@@ -3,7 +3,7 @@
 <div align="center">
   <img src="src/assets/images/app_icon.svg" width="96" height="96" alt="XS Flow Control Logo" />
   <h3>Next-Generation Desktop Companion for XS Flow Mice</h3>
-  <p>Engineered with an <strong>OLED Hardware Studio</strong> interface inspired by Logitech Options+ and powered by Chromium WebHID.</p>
+  <p>Engineered with a <strong>Precision Monochrome Studio</strong> interface with electric teal hardware indicators, powered by Chromium WebHID.</p>
 
   <p>
     <a href="https://github.com/SriviharReddy/xs-flow-control/releases/latest"><img src="https://img.shields.io/github/v/release/SriviharReddy/xs-flow-control?style=for-the-badge&logo=github&color=00E5A3&logoColor=black" alt="Latest Release" /></a>
@@ -37,7 +37,7 @@ Multi-stage DPI switcher, fine-adjust precision scrub rail with notch markers, p
 
 ## 🌟 Key Highlights
 
-* **OLED Hardware Studio Design**: High-contrast dark titanium palette (`#08080B`), double-bezel machined containers, tactile micro-physics, and luminous Logitech Laser Teal (`#00E5A3`) accents.
+* **Precision Monochrome Studio Design**: Matte carbon palette (`#09090B`), hairline-bordered machined containers, tabular numeric telemetry, and restrained Electric Teal (`#00E5A3`) hardware indicators.
 * **Seamless WebHID Connectivity**: Zero third-party drivers or Win32 driver bridges needed. Communicates directly with mouse firmware using Chromium's native WebHID API (`navigator.hid`) with silent zero-prompt auto-pairing.
 * **Full Transport Coverage**:
   * **Bluetooth Low Energy (BLE)**: Live battery telemetry, active stage monitoring, and configuration writes with vendor transmission pacing and firmware ACK verification.
@@ -53,7 +53,7 @@ Multi-stage DPI switcher, fine-adjust precision scrub rail with notch markers, p
 * **On-Board Microcontroller Memory**: Save custom configuration presets locally or flash configurations directly into the mouse EEPROM hardware memory.
 * **Persistent Settings State**: All stage counts, customized DPI values, and active selections are automatically saved in local storage and maintained across view transitions and app restarts.
 * **Native Windows 11 Integration**:
-  * Frameless 36px top title bar with app branding and live device status badge.
+  * Frameless 38px top title bar with app branding and live device status badge.
   * **System Tray with Live Hover Telemetry**: Hovering over the taskbar notification icon displays a multi-line card with Connection Mode, Battery Percentage (with charging state), and active DPI.
   * Context menu for single-click window restoration.
 
@@ -84,7 +84,7 @@ Multi-stage DPI switcher, fine-adjust precision scrub rail with notch markers, p
 
 Pre-compiled Windows installers are available on the [**Releases**](https://github.com/SriviharReddy/xs-flow-control/releases/latest) page.
 
-1. Download **`XS.Flow.Control.Setup.2.0.0.exe`**.
+1. Download **`XS.Flow.Control.Setup.2.1.0.exe`**.
 2. Run the installer to set up the app and create desktop/start menu shortcuts.
 3. Turn on your XS Flow mouse via Bluetooth, 2.4G dongle, or USB cable—the app connects automatically.
 
@@ -124,7 +124,7 @@ npm run build
 
 The compiled NSIS installer will be output to:
 ```
-release/XS Flow Control Setup 2.0.0.exe
+release/XS Flow Control Setup 2.1.0.exe
 ```
 
 ---

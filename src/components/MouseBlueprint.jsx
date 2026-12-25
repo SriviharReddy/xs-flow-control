@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import mouseFrontImg from '../assets/images/mouse_front.png';
 import mouseBackImg from '../assets/images/mouse_back.png';
 
@@ -20,13 +20,17 @@ const BACK_CALLOUTS = [
 ];
 
 export default function MouseBlueprint({ buttons = {}, selectedButton, onSelectButton }) {
+  const [hoveredButton, setHoveredButton] = useState(null);
+
   const renderCallout = (cfg) => {
     const isSelected = selectedButton === cfg.id;
+    const isHovered = hoveredButton === cfg.id;
+    const isHighlighted = isSelected || isHovered;
     const currentAction = buttons[cfg.id]?.name || cfg.label;
 
     return (
       <React.Fragment key={cfg.id}>
-        {/* SVG Laser Hairline Ray connecting Card to Target Pin */}
+        {/* Leader Line */}
         <svg
           style={{
             position: 'absolute',
@@ -42,210 +46,256 @@ export default function MouseBlueprint({ buttons = {}, selectedButton, onSelectB
             y1={cfg.cardTop}
             x2={cfg.targetX}
             y2={cfg.targetY}
-            stroke={isSelected ? 'var(--accent-teal)' : 'rgba(255, 255, 255, 0.12)'}
-            strokeWidth={isSelected ? '1.5' : '1'}
-            strokeDasharray={isSelected ? 'none' : '3 3'}
+            stroke={
+              isSelected
+                ? 'var(--accent-teal)'
+                : isHovered
+                ? 'rgba(244, 244, 246, 0.55)'
+                : 'rgba(255, 255, 255, 0.14)'
+            }
+            strokeWidth={isHighlighted ? '1.35' : '1'}
+            strokeDasharray={isHighlighted ? 'none' : '2.5 3.5'}
             style={{ transition: 'stroke var(--transition-fast), stroke-width var(--transition-fast)' }}
           />
         </svg>
 
-        {/* Concentric Target Ring Pin */}
+        {/* Precision Target Ring */}
         <div
           style={{
             position: 'absolute',
             left: cfg.targetX,
             top: cfg.targetY,
-            transform: 'translate(-50%, -50%)',
-            width: '18px',
-            height: '18px',
+            transform: `translate(-50%, -50%) scale(${isHighlighted ? 1.15 : 1})`,
+            width: '16px',
+            height: '16px',
             borderRadius: '50%',
-            backgroundColor: 'rgba(0, 0, 0, 0.7)',
-            border: isSelected ? '2px solid var(--accent-teal)' : '1.5px solid rgba(255, 255, 255, 0.4)',
-            boxShadow: isSelected ? '0 0 16px var(--accent-teal-glow), 0 0 8px #00E5A3' : '0 2px 8px rgba(0, 0, 0, 0.8)',
+            backgroundColor: 'rgba(9, 9, 11, 0.78)',
+            border: isSelected
+              ? '1.5px solid var(--accent-teal)'
+              : isHovered
+              ? '1.5px solid #F4F4F6'
+              : '1.25px solid rgba(255, 255, 255, 0.42)',
+            boxShadow: isSelected
+              ? '0 0 12px rgba(0, 229, 163, 0.38)'
+              : '0 2px 6px rgba(0, 0, 0, 0.7)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            zIndex: 20,
+            zIndex: isHighlighted ? 22 : 20,
             pointerEvents: 'none',
             transition: 'all var(--transition-fast)',
           }}
         >
-          {/* Inner Glowing Center Core */}
           <div
             style={{
-              width: '6px',
-              height: '6px',
+              width: '5px',
+              height: '5px',
               borderRadius: '50%',
-              backgroundColor: isSelected ? '#00E5A3' : 'rgba(255, 255, 255, 0.85)',
-              boxShadow: isSelected ? '0 0 6px #00E5A3' : 'none',
+              backgroundColor: isSelected ? 'var(--accent-teal)' : '#F4F4F6',
               transition: 'all var(--transition-fast)',
             }}
           />
         </div>
 
-        {/* Double-Bezel Floating Tag Capsule */}
-        <div
+        {/* Floating Monochrome Callout Capsule */}
+        <button
+          type="button"
           onClick={() => onSelectButton(cfg.id)}
+          onMouseEnter={() => setHoveredButton(cfg.id)}
+          onMouseLeave={() => setHoveredButton((prev) => (prev === cfg.id ? null : prev))}
           style={{
             position: 'absolute',
             left: cfg.cardLeft,
             top: cfg.cardTop,
-            transform: 'translate(-50%, -50%)',
-            backgroundColor: isSelected ? 'var(--accent-teal)' : 'rgba(18, 18, 24, 0.85)',
-            border: isSelected ? '1px solid var(--accent-teal)' : '1px solid rgba(255, 255, 255, 0.09)',
-            borderRadius: '12px',
-            padding: '7px 12px',
-            color: isSelected ? '#000000' : 'var(--text-primary)',
-            backdropFilter: 'blur(20px) saturate(160%)',
-            WebkitBackdropFilter: 'blur(20px) saturate(160%)',
+            transform: `translate(-50%, ${isHovered && !isSelected ? '-53%' : '-50%'})`,
+            backgroundColor: isSelected ? 'rgba(20, 20, 26, 0.96)' : 'rgba(15, 15, 20, 0.88)',
+            border: isSelected
+              ? '1px solid var(--border-accent)'
+              : isHovered
+              ? '1px solid var(--border-strong)'
+              : '1px solid var(--border-color)',
+            borderRadius: '10px',
+            padding: '7px 11px',
+            color: 'var(--text-primary)',
+            backdropFilter: 'blur(18px) saturate(140%)',
+            WebkitBackdropFilter: 'blur(18px) saturate(140%)',
             boxShadow: isSelected
-              ? '0 0 24px var(--accent-teal-glow), 0 8px 24px rgba(0, 0, 0, 0.6)'
-              : '0 4px 16px rgba(0, 0, 0, 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.05)',
+              ? '0 0 0 1px rgba(0, 229, 163, 0.16), 0 8px 24px rgba(0, 0, 0, 0.55)'
+              : '0 4px 16px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04)',
             cursor: 'pointer',
-            zIndex: isSelected ? 35 : 25,
+            zIndex: isSelected ? 35 : isHovered ? 30 : 25,
             whiteSpace: 'nowrap',
-            transition: 'all var(--transition-fast)',
-          }}
-          onMouseEnter={(e) => {
-            if (!isSelected) {
-              e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.25)';
-              e.currentTarget.style.transform = 'translate(-50%, -52%)';
-            }
-          }}
-          onMouseLeave={(e) => {
-            if (!isSelected) {
-              e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.09)';
-              e.currentTarget.style.transform = 'translate(-50%, -50%)';
-            }
+            textAlign: 'left',
           }}
         >
-          <div style={{ fontSize: '12px', fontWeight: 700, letterSpacing: '-0.2px', lineHeight: 1.2 }}>
-            {currentAction}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <span
+              style={{
+                width: '5px',
+                height: '5px',
+                borderRadius: '50%',
+                backgroundColor: isSelected ? 'var(--accent-teal)' : 'rgba(255, 255, 255, 0.25)',
+                flexShrink: 0,
+              }}
+            />
+            <span style={{ fontSize: '11.5px', fontWeight: 600, letterSpacing: '-0.01em', lineHeight: 1.2 }}>
+              {currentAction}
+            </span>
           </div>
           <div
             style={{
-              fontSize: '10px',
-              fontWeight: 600,
-              color: isSelected ? 'rgba(0, 0, 0, 0.65)' : 'var(--text-muted)',
-              marginTop: '1px',
+              fontSize: '9.5px',
+              fontWeight: 500,
+              color: isSelected ? 'var(--accent-teal)' : 'var(--text-muted)',
+              marginTop: '2px',
+              paddingLeft: '11px',
               letterSpacing: '0.02em',
             }}
           >
             {cfg.sub}
           </div>
-        </div>
+        </button>
       </React.Fragment>
     );
   };
 
   return (
     <div
+      className="studio-grid-bg"
       style={{
         position: 'relative',
         width: '100%',
         height: '100%',
         display: 'flex',
+        flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: '24px',
+        padding: '24px 32px',
         overflow: 'hidden',
       }}
     >
+      {/* Subtle Top Hint Strip */}
+      <div
+        style={{
+          position: 'absolute',
+          top: '18px',
+          left: '28px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px',
+          pointerEvents: 'none',
+        }}
+      >
+        <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+          Button Mapping
+        </span>
+        <span style={{ width: '1px', height: '10px', backgroundColor: 'var(--border-color)' }} />
+        <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+          Click any callout to remap
+        </span>
+      </div>
+
       {/* 2-Column Split Studio Stage */}
       <div
         style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: '40px',
+          gap: '48px',
           width: '100%',
           maxWidth: '1020px',
         }}
       >
-        {/* Left Sub-Stage: Front Mouse View (Buttons 1-9) */}
-        <div
-          style={{
-            position: 'relative',
-            width: '380px',
-            maxWidth: '50%',
-            aspectRatio: '372 / 591',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          {/* Ambient Spotlight Disc */}
+        {/* Front Mouse View */}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', maxWidth: '48%' }}>
           <div
             style={{
-              position: 'absolute',
-              width: '280px',
-              height: '380px',
-              borderRadius: '50%',
-              background: 'radial-gradient(circle, rgba(0, 229, 163, 0.06) 0%, rgba(255, 255, 255, 0.02) 40%, transparent 70%)',
-              filter: 'blur(20px)',
-              pointerEvents: 'none',
-              zIndex: 1,
-            }}
-          />
-
-          <img
-            src={mouseFrontImg}
-            alt="XS Flow 2 Speed Front View"
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'contain',
-              filter: 'drop-shadow(0 24px 45px rgba(0, 0, 0, 0.9))',
               position: 'relative',
-              zIndex: 2,
+              width: '372px',
+              maxWidth: '100%',
+              aspectRatio: '372 / 591',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
             }}
-          />
+          >
+            <div
+              style={{
+                position: 'absolute',
+                width: '260px',
+                height: '360px',
+                borderRadius: '50%',
+                background: 'radial-gradient(circle, rgba(255, 255, 255, 0.045) 0%, transparent 70%)',
+                filter: 'blur(24px)',
+                pointerEvents: 'none',
+                zIndex: 1,
+              }}
+            />
 
-          {/* Front Callout Badges & Connectors */}
-          {FRONT_CALLOUTS.map(renderCallout)}
+            <img
+              src={mouseFrontImg}
+              alt="XS Flow 2 Top View"
+              style={{
+                width: '100%',
+                height: '100%',
+                objectFit: 'contain',
+                filter: 'drop-shadow(0 28px 48px rgba(0, 0, 0, 0.85))',
+                position: 'relative',
+                zIndex: 2,
+              }}
+            />
+
+            {FRONT_CALLOUTS.map(renderCallout)}
+          </div>
+          <span style={{ fontSize: '10px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--text-muted)' }}>
+            Top View · Buttons 1–9
+          </span>
         </div>
 
-        {/* Right Sub-Stage: Back Mouse View (Button 10 Bottom Mode) */}
-        <div
-          style={{
-            position: 'relative',
-            width: '380px',
-            maxWidth: '50%',
-            aspectRatio: '372 / 591',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          {/* Ambient Spotlight Disc */}
+        {/* Back / Bottom Mouse View */}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', maxWidth: '48%' }}>
           <div
             style={{
-              position: 'absolute',
-              width: '280px',
-              height: '380px',
-              borderRadius: '50%',
-              background: 'radial-gradient(circle, rgba(255, 255, 255, 0.03) 0%, transparent 70%)',
-              filter: 'blur(20px)',
-              pointerEvents: 'none',
-              zIndex: 1,
-            }}
-          />
-
-          <img
-            src={mouseBackImg}
-            alt="XS Flow 2 Speed Back View"
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'contain',
-              filter: 'drop-shadow(0 24px 45px rgba(0, 0, 0, 0.9))',
               position: 'relative',
-              zIndex: 2,
+              width: '372px',
+              maxWidth: '100%',
+              aspectRatio: '372 / 591',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
             }}
-          />
+          >
+            <div
+              style={{
+                position: 'absolute',
+                width: '260px',
+                height: '360px',
+                borderRadius: '50%',
+                background: 'radial-gradient(circle, rgba(255, 255, 255, 0.03) 0%, transparent 70%)',
+                filter: 'blur(24px)',
+                pointerEvents: 'none',
+                zIndex: 1,
+              }}
+            />
 
-          {/* Bottom Mode Callout Badge & Connector */}
-          {BACK_CALLOUTS.map(renderCallout)}
+            <img
+              src={mouseBackImg}
+              alt="XS Flow 2 Bottom View"
+              style={{
+                width: '100%',
+                height: '100%',
+                objectFit: 'contain',
+                filter: 'drop-shadow(0 28px 48px rgba(0, 0, 0, 0.85))',
+                position: 'relative',
+                zIndex: 2,
+              }}
+            />
+
+            {BACK_CALLOUTS.map(renderCallout)}
+          </div>
+          <span style={{ fontSize: '10px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--text-muted)' }}>
+            Underside · Button 10
+          </span>
         </div>
       </div>
     </div>

@@ -334,6 +334,7 @@ export class HidService {
     this.pollInFlight = false;
     this.ioQueue = Promise.resolve();
     this.isConnecting = false;
+    this.connectPromise = null;
     this.initialized = false;
     this.stages = null;
     this.activeStageIdx = 1;
@@ -528,11 +529,19 @@ export class HidService {
 
   /**
    * Scan and open the XS Flow mouse device (both feature & input collections on BLE).
+   * Deduplicates concurrent callers so callers share the in-flight connection promise.
    */
-  async connectDevice() {
-    if (this.isConnecting) return false;
+  connectDevice() {
+    if (this.connectPromise) return this.connectPromise;
     this.isConnecting = true;
+    this.connectPromise = this._connectDeviceInternal().finally(() => {
+      this.isConnecting = false;
+      this.connectPromise = null;
+    });
+    return this.connectPromise;
+  }
 
+  async _connectDeviceInternal() {
     try {
       const hid = this.getHid();
       if (!hid) return false;
@@ -653,8 +662,6 @@ export class HidService {
       this.cleanupDevice();
       this.updateStatus({ ...DEFAULT_STATUS });
       return false;
-    } finally {
-      this.isConnecting = false;
     }
   }
 
@@ -729,13 +736,19 @@ export class HidService {
   /**
    * Sends a configuration command feature report (Report ID 6) serialized via ioQueue.
    */
-  sendCommand(cmdId, actionId, data = []) {
+  async sendCommand(cmdId, actionId, data = []) {
+    // Reconnect before entering ioQueue: connectDevice() triggers pollStatusReport(),
+    // which also uses ioQueue and would deadlock if awaited from inside an enqueued task.
+    if (!this.featureDevice || !this.featureDevice.opened) {
+      const reconnected = await this.connectDevice();
+      if (!reconnected || !this.featureDevice || !this.featureDevice.opened) {
+        throw new Error('Mouse is not connected');
+      }
+    }
+
     return this.enqueue(async () => {
       if (!this.featureDevice || !this.featureDevice.opened) {
-        const reconnected = await this.connectDevice();
-        if (!reconnected || !this.featureDevice || !this.featureDevice.opened) {
-          throw new Error('Mouse is not connected');
-        }
+        throw new Error('Mouse is not connected');
       }
 
       if (!this.status.writable) {

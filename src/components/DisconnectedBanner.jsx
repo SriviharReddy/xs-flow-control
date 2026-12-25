@@ -1,35 +1,70 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { AlertTriangle, RefreshCw } from 'lucide-react';
 
-const WarningIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
-    <line x1="12" y1="9" x2="12" y2="13" />
-    <line x1="12" y1="17" x2="12.01" y2="17" />
-  </svg>
-);
+export default function DisconnectedBanner({ onReconnect }) {
+  const [scanning, setScanning] = useState(false);
 
-export default function DisconnectedBanner() {
+  const handleReconnect = async () => {
+    if (!onReconnect || scanning) return;
+    setScanning(true);
+    try {
+      await onReconnect();
+    } finally {
+      setScanning(false);
+    }
+  };
+
   return (
     <div
       style={{
         display: 'flex',
         alignItems: 'center',
+        justifyContent: 'space-between',
         gap: '12px',
-        backgroundColor: 'rgba(245, 158, 11, 0.08)',
-        border: '1px solid rgba(245, 158, 11, 0.25)',
-        padding: '12px 20px',
-        borderRadius: '12px',
-        margin: '16px 24px 0 24px',
+        backgroundColor: 'var(--status-warn-subtle)',
+        border: '1px solid var(--status-warn-border)',
+        padding: '10px 14px 10px 16px',
+        borderRadius: '11px',
+        margin: '16px 28px 0 28px',
         color: '#FBBF24',
-        fontSize: '13px',
+        fontSize: '12.5px',
         fontWeight: 500,
-        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.2)',
+        flexShrink: 0,
       }}
     >
-      <WarningIcon />
-      <span>
-        <strong>Mouse Disconnected:</strong> Connect your XS Flow mouse via USB cable, 2.4G dongle, or Bluetooth to configure settings.
-      </span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+        <AlertTriangle size={15} style={{ flexShrink: 0 }} />
+        <span>
+          <strong style={{ fontWeight: 600 }}>Mouse offline</strong>
+          <span style={{ color: 'rgba(251, 191, 36, 0.8)', marginLeft: '6px' }}>
+            Connect via USB, 2.4G dongle, or Bluetooth to apply hardware changes.
+          </span>
+        </span>
+      </div>
+
+      {onReconnect && (
+        <button
+          onClick={handleReconnect}
+          disabled={scanning}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '5px 11px',
+            borderRadius: '7px',
+            backgroundColor: 'rgba(245, 158, 11, 0.14)',
+            border: '1px solid rgba(245, 158, 11, 0.35)',
+            color: '#FDE68A',
+            fontSize: '11.5px',
+            fontWeight: 600,
+            cursor: scanning ? 'default' : 'pointer',
+            flexShrink: 0,
+          }}
+        >
+          <RefreshCw size={12} />
+          {scanning ? 'Scanning…' : 'Reconnect'}
+        </button>
+      )}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Save, Cpu, Trash2 } from 'lucide-react';
+import { Save, Cpu, Trash2, Layers } from 'lucide-react';
 
 const PROFILES_STORAGE_KEY = 'xsflow_saved_profiles';
 
@@ -18,6 +18,26 @@ const loadProfiles = () => {
     { id: '2', name: 'Precision CAD / Design', created: '2026-07-20' },
     { id: '3', name: 'Fast Productivity', created: '2026-07-20' },
   ];
+};
+
+const getSnapshotChips = (profile) => {
+  const snap = profile?.snapshot;
+  if (!snap) return null;
+  const chips = [];
+  if (snap.dpiConfig?.stages?.length) {
+    const count = snap.dpiConfig.totalStages ?? snap.dpiConfig.stages.length;
+    const activeIdx = Math.min(snap.dpiConfig.activeStageIdx ?? 0, count - 1);
+    const activeDpi = snap.dpiConfig.stages[activeIdx]?.dpi;
+    chips.push(`${count} stages`);
+    if (activeDpi) chips.push(`${activeDpi.toLocaleString()} DPI`);
+  }
+  if (typeof snap.polling_rate === 'number') {
+    chips.push(`${snap.polling_rate} Hz`);
+  }
+  if (typeof snap.lod === 'number') {
+    chips.push(`LOD ${snap.lod}mm`);
+  }
+  return chips;
 };
 
 export default function Profiles({ onFlashHardware, getCurrentSnapshot, isConnected = true, onAttemptChange }) {
@@ -53,6 +73,7 @@ export default function Profiles({ onFlashHardware, getCurrentSnapshot, isConnec
 
   return (
     <div
+      className="page-container"
       onClickCapture={(e) => {
         if (!isConnected) {
           e.stopPropagation();
@@ -61,155 +82,204 @@ export default function Profiles({ onFlashHardware, getCurrentSnapshot, isConnec
         }
       }}
       style={{
-        padding: '12px',
-        maxWidth: '820px',
-        margin: '0 auto',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '24px',
-        opacity: isConnected ? 1 : 0.65,
+        opacity: isConnected ? 1 : 0.72,
         transition: 'opacity var(--transition-smooth)',
       }}
     >
-      <div>
-        <h2 style={{ fontSize: '20px', fontWeight: 700, margin: '0 0 6px 0', color: 'var(--text-primary)', letterSpacing: '-0.3px' }}>
-          On-Board Memory Profiles
-        </h2>
-        <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-secondary)' }}>
-          Save profile presets locally or flash configurations directly into the mouse microcontroller EEPROM.
+      <div className="page-header">
+        <h2 className="page-title">On-Board Memory Profiles</h2>
+        <p className="page-subtitle">
+          Snapshot your current buttons, DPI table, and sensor settings locally or flash them straight to mouse EEPROM.
         </p>
       </div>
 
       <div className="double-bezel">
-        <div className="double-bezel-inner" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          {/* Create Preset Input Strip */}
+        <div className="double-bezel-inner" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          {/* Create Preset Strip */}
           <div style={{ display: 'flex', gap: '10px' }}>
             <input
               type="text"
               value={profileName}
               onChange={(e) => setProfileName(e.target.value)}
-              placeholder="Name your new preset..."
+              placeholder="New profile name…"
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleSave();
               }}
               style={{
                 flex: 1,
-                backgroundColor: 'rgba(255, 255, 255, 0.04)',
+                backgroundColor: 'rgba(255, 255, 255, 0.035)',
                 border: '1px solid var(--border-color)',
-                borderRadius: '10px',
-                padding: '11px 16px',
+                borderRadius: '9px',
+                padding: '10px 14px',
                 color: 'var(--text-primary)',
-                fontSize: '13.5px',
+                fontSize: '13px',
                 outline: 'none',
-                transition: 'border-color var(--transition-fast)',
-              }}
-              onFocus={(e) => {
-                e.currentTarget.style.borderColor = 'var(--border-accent)';
-                e.currentTarget.style.boxShadow = '0 0 12px var(--accent-teal-glow)';
-              }}
-              onBlur={(e) => {
-                e.currentTarget.style.borderColor = 'var(--border-color)';
-                e.currentTarget.style.boxShadow = 'none';
               }}
             />
             <button
               onClick={handleSave}
+              disabled={!profileName.trim()}
               style={{
-                backgroundColor: 'var(--accent-teal)',
-                color: '#000000',
+                backgroundColor: profileName.trim() ? 'var(--bg-active-mono)' : 'rgba(255, 255, 255, 0.08)',
+                color: profileName.trim() ? 'var(--text-inverse)' : 'var(--text-muted)',
                 border: 'none',
-                borderRadius: '10px',
-                padding: '11px 18px',
-                fontWeight: 700,
-                fontSize: '13px',
-                cursor: 'pointer',
-                display: 'flex',
+                borderRadius: '9px',
+                padding: '10px 16px',
+                fontWeight: 600,
+                fontSize: '12.5px',
+                cursor: profileName.trim() ? 'pointer' : 'not-allowed',
+                display: 'inline-flex',
                 alignItems: 'center',
-                gap: '8px',
-                boxShadow: '0 0 14px var(--accent-teal-glow)',
+                gap: '7px',
               }}
             >
-              <Save size={15} /> Save Preset
+              <Save size={14} /> Save Snapshot
             </button>
           </div>
 
-          {/* Preset Cards List */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {savedProfiles.map((p) => (
+          {/* Preset List */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            {savedProfiles.length === 0 ? (
               <div
-                key={p.id}
                 style={{
-                  backgroundColor: 'rgba(255, 255, 255, 0.025)',
-                  borderRadius: '12px',
-                  padding: '14px 18px',
+                  padding: '36px 20px',
+                  textAlign: 'center',
+                  borderRadius: '11px',
+                  border: '1px dashed var(--border-color)',
+                  color: 'var(--text-muted)',
+                  fontSize: '12.5px',
                   display: 'flex',
-                  justifyContent: 'space-between',
+                  flexDirection: 'column',
                   alignItems: 'center',
-                  border: '1px solid var(--border-color)',
-                  transition: 'background var(--transition-fast)',
+                  gap: '8px',
                 }}
               >
-                <div>
-                  <h4 style={{ margin: 0, fontSize: '14px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                    {p.name}
-                  </h4>
-                  <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>Saved on {p.created}</span>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <button
-                    onClick={() => onFlashHardware(p)}
-                    style={{
-                      backgroundColor: 'var(--accent-teal-subtle)',
-                      color: 'var(--accent-teal)',
-                      border: '1px solid var(--border-accent)',
-                      borderRadius: '8px',
-                      padding: '8px 14px',
-                      fontSize: '12.5px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.backgroundColor = 'var(--accent-teal)';
-                      e.currentTarget.style.color = '#000000';
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.backgroundColor = 'var(--accent-teal-subtle)';
-                      e.currentTarget.style.color = 'var(--accent-teal)';
-                    }}
-                  >
-                    <Cpu size={14} /> Flash EEPROM
-                  </button>
-
-                  <button
-                    onClick={() => handleDelete(p.id)}
-                    aria-label="Delete Preset"
-                    style={{
-                      backgroundColor: 'transparent',
-                      color: 'var(--text-muted)',
-                      border: 'none',
-                      borderRadius: '6px',
-                      padding: '8px',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.color = '#EF4444';
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.color = 'var(--text-muted)';
-                    }}
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
+                <Layers size={20} strokeWidth={1.5} />
+                <span>No saved profiles yet. Enter a name above to capture your current setup.</span>
               </div>
-            ))}
+            ) : (
+              savedProfiles.map((p) => {
+                const chips = getSnapshotChips(p);
+                return (
+                  <div
+                    key={p.id}
+                    style={{
+                      backgroundColor: 'rgba(255, 255, 255, 0.02)',
+                      borderRadius: '11px',
+                      padding: '13px 16px',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '12px',
+                      border: '1px solid var(--border-subtle)',
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <h4 style={{ margin: 0, fontSize: '13.5px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                          {p.name}
+                        </h4>
+                        {chips ? (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                            {chips.map((chip) => (
+                              <span
+                                key={chip}
+                                className="tabular-nums"
+                                style={{
+                                  fontSize: '10.5px',
+                                  fontWeight: 500,
+                                  color: 'var(--text-secondary)',
+                                  backgroundColor: 'rgba(255, 255, 255, 0.05)',
+                                  border: '1px solid var(--border-color)',
+                                  padding: '1px 7px',
+                                  borderRadius: '6px',
+                                }}
+                              >
+                                {chip}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span
+                            style={{
+                              fontSize: '10px',
+                              fontWeight: 500,
+                              color: 'var(--text-muted)',
+                              backgroundColor: 'rgba(255, 255, 255, 0.03)',
+                              border: '1px solid var(--border-subtle)',
+                              padding: '1px 7px',
+                              borderRadius: '6px',
+                            }}
+                          >
+                            Legacy preset
+                          </span>
+                        )}
+                      </div>
+                      <span className="tabular-nums" style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'block', marginTop: '3px' }}>
+                        Saved {p.created}
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                      <button
+                        onClick={() => onFlashHardware(p)}
+                        style={{
+                          backgroundColor: 'rgba(255, 255, 255, 0.04)',
+                          color: 'var(--text-primary)',
+                          border: '1px solid var(--border-color)',
+                          borderRadius: '8px',
+                          padding: '7px 12px',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.borderColor = 'var(--border-accent)';
+                          e.currentTarget.style.backgroundColor = 'var(--accent-teal-subtle)';
+                          e.currentTarget.style.color = 'var(--accent-teal)';
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.borderColor = 'var(--border-color)';
+                          e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.04)';
+                          e.currentTarget.style.color = 'var(--text-primary)';
+                        }}
+                      >
+                        <Cpu size={13} /> Flash EEPROM
+                      </button>
+
+                      <button
+                        onClick={() => handleDelete(p.id)}
+                        aria-label={`Delete ${p.name}`}
+                        style={{
+                          backgroundColor: 'transparent',
+                          color: 'var(--text-muted)',
+                          border: '1px solid transparent',
+                          borderRadius: '8px',
+                          padding: '7px',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.color = '#F87171';
+                          e.currentTarget.style.backgroundColor = 'var(--status-error-subtle)';
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.color = 'var(--text-muted)';
+                          e.currentTarget.style.backgroundColor = 'transparent';
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
         </div>
       </div>

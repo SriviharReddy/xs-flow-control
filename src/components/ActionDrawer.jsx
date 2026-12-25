@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Check, Search, X } from 'lucide-react';
 
 // Action codes verified against the vendor webapp:
 //  16 = mouse buttons, 48 = fire key, 64 = DPI, 80 = DPI lock,
@@ -66,6 +67,11 @@ export default function ActionDrawer({
   if (!isOpen) return null;
 
   const currentButtonInfo = buttons[selectedButton] || { name: 'Unassigned' };
+  const query = search.trim().toLowerCase();
+  const visibleCategories = ACTION_CATEGORIES.map((cat) => ({
+    ...cat,
+    actions: cat.actions.filter((a) => a.label.toLowerCase().includes(query)),
+  })).filter((cat) => cat.actions.length > 0);
 
   return (
     <div
@@ -82,17 +88,17 @@ export default function ActionDrawer({
         right: 0,
         top: 0,
         bottom: 0,
-        width: '390px',
+        width: '368px',
         display: 'flex',
         flexDirection: 'column',
         zIndex: 100,
-        animation: 'drawerSlideIn 0.25s cubic-bezier(0.32, 0.72, 0, 1)',
+        animation: 'drawerSlideIn 0.22s var(--ease-spring)',
       }}
     >
-      {/* Drawer Header */}
+      {/* Header */}
       <div
         style={{
-          padding: '20px 24px',
+          padding: '18px 20px',
           borderBottom: '1px solid var(--border-color)',
           display: 'flex',
           alignItems: 'center',
@@ -100,117 +106,130 @@ export default function ActionDrawer({
         }}
       >
         <div>
-          <h2 style={{ fontSize: '17px', fontWeight: 700, color: 'var(--text-primary)', letterSpacing: '-0.3px', margin: 0 }}>
+          <h2 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)', letterSpacing: '-0.02em', margin: 0 }}>
             Assign Action
           </h2>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px' }}>
-            <span style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 700 }}>
-              Target
-            </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '5px' }}>
             <span
               style={{
-                fontSize: '11.5px',
-                fontWeight: 700,
-                color: 'var(--accent-teal)',
-                backgroundColor: 'var(--accent-teal-subtle)',
-                border: '1px solid var(--border-accent)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                fontSize: '11px',
+                fontWeight: 600,
+                color: 'var(--text-secondary)',
+                backgroundColor: 'rgba(255, 255, 255, 0.05)',
+                border: '1px solid var(--border-color)',
                 padding: '2px 8px',
-                borderRadius: '8px',
+                borderRadius: '6px',
+                textTransform: 'uppercase',
+                letterSpacing: '0.04em',
               }}
             >
-              {selectedButton?.toUpperCase()}
+              <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: 'var(--accent-teal)' }} />
+              {selectedButton}
+            </span>
+            <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+              {currentButtonInfo.name}
             </span>
           </div>
         </div>
 
-        {/* Close Button */}
         <button
           onClick={onClose}
+          aria-label="Close drawer"
           style={{
-            width: '30px',
-            height: '30px',
-            borderRadius: '50%',
-            background: 'rgba(255, 255, 255, 0.05)',
+            width: '28px',
+            height: '28px',
+            borderRadius: '8px',
+            background: 'rgba(255, 255, 255, 0.04)',
             border: '1px solid var(--border-color)',
             color: 'var(--text-secondary)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             cursor: 'pointer',
-            fontSize: '14px',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.background = 'rgba(255, 255, 255, 0.12)';
-            e.currentTarget.style.color = '#FFF';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)';
-            e.currentTarget.style.color = 'var(--text-secondary)';
           }}
         >
-          ✕
+          <X size={14} />
         </button>
       </div>
 
-      {/* Search Input */}
-      <div style={{ padding: '16px 24px 8px 24px' }}>
-        <input
-          type="text"
-          placeholder="Search actions..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          style={{
-            width: '100%',
-            padding: '11px 14px',
-            backgroundColor: 'rgba(255, 255, 255, 0.04)',
-            border: '1px solid var(--border-color)',
-            borderRadius: '10px',
-            color: 'var(--text-primary)',
-            fontSize: '13px',
-            outline: 'none',
-            transition: 'border-color var(--transition-fast)',
-          }}
-          onFocus={(e) => {
-            e.currentTarget.style.borderColor = 'var(--border-accent)';
-            e.currentTarget.style.boxShadow = '0 0 10px var(--accent-teal-glow)';
-          }}
-          onBlur={(e) => {
-            e.currentTarget.style.borderColor = 'var(--border-color)';
-            e.currentTarget.style.boxShadow = 'none';
-          }}
-        />
+      {/* Search */}
+      <div style={{ padding: '14px 20px 6px 20px' }}>
+        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+          <Search
+            size={14}
+            color="var(--text-muted)"
+            style={{ position: 'absolute', left: '12px', pointerEvents: 'none' }}
+          />
+          <input
+            type="text"
+            placeholder="Filter actions…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            style={{
+              width: '100%',
+              padding: '9px 32px 9px 34px',
+              backgroundColor: 'rgba(255, 255, 255, 0.035)',
+              border: '1px solid var(--border-color)',
+              borderRadius: '9px',
+              color: 'var(--text-primary)',
+              fontSize: '12.5px',
+              outline: 'none',
+            }}
+          />
+          {search && (
+            <button
+              onClick={() => setSearch('')}
+              aria-label="Clear search"
+              style={{
+                position: 'absolute',
+                right: '8px',
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--text-muted)',
+                cursor: 'pointer',
+                display: 'flex',
+                padding: '2px',
+              }}
+            >
+              <X size={13} />
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Categorized Action List */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '12px 24px' }}>
-        {ACTION_CATEGORIES.map((cat) => {
-          const filteredActions = cat.actions.filter((a) =>
-            a.label.toLowerCase().includes(search.toLowerCase())
-          );
-
-          if (filteredActions.length === 0) return null;
-
-          return (
-            <div key={cat.category} style={{ marginBottom: '22px' }}>
+      {/* Action List */}
+      <div style={{ flex: 1, overflowY: 'auto', padding: '10px 16px 20px 16px' }}>
+        {visibleCategories.length === 0 ? (
+          <div style={{ padding: '32px 12px', textAlign: 'center', fontSize: '12.5px', color: 'var(--text-muted)' }}>
+            No actions matching “{search}”.
+          </div>
+        ) : (
+          visibleCategories.map((cat) => (
+            <div key={cat.category} style={{ marginBottom: '18px' }}>
               <span
                 style={{
-                  fontSize: '10.5px',
-                  fontWeight: 700,
+                  fontSize: '10px',
+                  fontWeight: 600,
                   color: 'var(--text-muted)',
-                  letterSpacing: '0.1em',
+                  letterSpacing: '0.09em',
                   textTransform: 'uppercase',
                   display: 'block',
-                  marginBottom: '10px',
+                  padding: '0 8px',
+                  marginBottom: '6px',
                 }}
               >
                 {cat.category}
               </span>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                {filteredActions.map((action) => {
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                {cat.actions.map((action) => {
                   const isSelected = currentButtonInfo.name === action.label;
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={action.label}
                       onClick={() => {
                         onAssignAction(selectedButton, action);
@@ -220,16 +239,17 @@ export default function ActionDrawer({
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        padding: '11px 14px',
-                        borderRadius: '10px',
-                        backgroundColor: isSelected ? 'rgba(0, 229, 163, 0.08)' : 'transparent',
+                        width: '100%',
+                        padding: '9px 10px',
+                        borderRadius: '8px',
+                        backgroundColor: isSelected ? 'var(--accent-teal-subtle)' : 'transparent',
                         border: isSelected ? '1px solid var(--border-accent)' : '1px solid transparent',
                         cursor: 'pointer',
-                        transition: 'all var(--transition-fast)',
+                        textAlign: 'left',
                       }}
                       onMouseEnter={(e) => {
                         if (!isSelected) {
-                          e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.04)';
+                          e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
                         }
                       }}
                       onMouseLeave={(e) => {
@@ -238,35 +258,23 @@ export default function ActionDrawer({
                         }
                       }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                        {/* Radio Check Dot */}
-                        <div
-                          style={{
-                            width: '14px',
-                            height: '14px',
-                            borderRadius: '50%',
-                            border: isSelected ? '4px solid var(--accent-teal)' : '1.5px solid rgba(255, 255, 255, 0.3)',
-                            backgroundColor: isSelected ? '#000000' : 'transparent',
-                            boxShadow: isSelected ? '0 0 8px var(--accent-teal-glow)' : 'none',
-                          }}
-                        />
-                        <span
-                          style={{
-                            fontSize: '13px',
-                            fontWeight: isSelected ? 700 : 500,
-                            color: isSelected ? 'var(--accent-teal)' : 'var(--text-primary)',
-                          }}
-                        >
-                          {action.label}
-                        </span>
-                      </div>
-                    </div>
+                      <span
+                        style={{
+                          fontSize: '12.5px',
+                          fontWeight: isSelected ? 600 : 500,
+                          color: isSelected ? 'var(--text-primary)' : 'var(--text-secondary)',
+                        }}
+                      >
+                        {action.label}
+                      </span>
+                      {isSelected && <Check size={14} color="var(--accent-teal)" strokeWidth={2.5} />}
+                    </button>
                   );
                 })}
               </div>
             </div>
-          );
-        })}
+          ))
+        )}
       </div>
     </div>
   );

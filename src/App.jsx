@@ -218,7 +218,7 @@ export default function App() {
   const POLLING_RATE_CODES = { 125: 8, 250: 4, 500: 2, 1000: 1 };
 
   const handleUpdatePollingRate = async (rate) => {
-    if (!(await handleSendCommand(4, 1, [POLLING_RATE_CODES[rate]]))) return;
+    if (!(await handleSendCommand(4, 1, [POLLING_RATE_CODES[rate]]))) return false;
     setStatus((prev) => {
       const next = { ...prev, polling_rate: rate };
       if (typeof window !== 'undefined' && window.electronAPI?.updateTrayStatus) {
@@ -226,6 +226,7 @@ export default function App() {
       }
       return next;
     });
+    return true;
   };
 
   const encodeDpi = (dpi, sensorType) => {
@@ -253,18 +254,13 @@ export default function App() {
       data.push(v & 0xFF, (v >> 8) & 0xFF);
     }
 
-    // Persist and update active DPI number immediately
-    handleDpiConfigChange({
-      stages,
-      activeStageIdx: activeIdx,
-    });
-
     const ok = await handleSendCommand(2, 2, data);
-    if (!ok) return;
+    if (!ok) return false;
 
     await new Promise((resolve) => setTimeout(resolve, 200));
-    await handleSendCommand(2, 18, data);
-    await handleSendLedColors(stages);
+    const ok2 = await handleSendCommand(2, 18, data);
+    if (!ok2) return false;
+    return handleSendLedColors(stages);
   };
 
   const handleSendLedColors = async (stages) => {
@@ -277,7 +273,7 @@ export default function App() {
         parseInt(hex.substring(4, 6), 16) || 0,
       );
     }
-    await handleSendCommand(3, 1, data);
+    return handleSendCommand(3, 1, data);
   };
 
   const getCurrentProfileSnapshot = () => ({
@@ -303,38 +299,51 @@ export default function App() {
         if (!(await handleSendCommand(1, 18, slotCode('button10')))) return;
         setButtons(snap.buttons);
       }
-      if (snap.dpiConfig?.stages) {
-        const count = snap.dpiConfig.totalStages ?? snap.dpiConfig.stages.length;
-        const activeIdx = Math.min(snap.dpiConfig.activeStageIdx ?? 1, count - 1);
-        handleDpiConfigChange(snap.dpiConfig);
-        await handleSendDpiTable({
+      if (Array.isArray(snap.dpiConfig?.stages) && snap.dpiConfig.stages.length > 0) {
+        const count = Math.max(1, Math.min(snap.dpiConfig.totalStages ?? snap.dpiConfig.stages.length, snap.dpiConfig.stages.length));
+        const activeIdx = Math.max(0, Math.min(snap.dpiConfig.activeStageIdx ?? 1, count - 1));
+        const ok = await handleSendDpiTable({
           stages: snap.dpiConfig.stages.slice(0, count),
           activeIdx,
           sensorType: status.sensor_type,
         });
+        if (!ok) return;
+        handleDpiConfigChange(snap.dpiConfig);
       }
       if (typeof snap.polling_rate === 'number') {
         const clamped = status.connection_mode === 'BT' ? Math.min(snap.polling_rate, 250) : snap.polling_rate;
         if (POLLING_RATE_CODES[clamped]) {
-          await handleUpdatePollingRate(clamped);
+          if (!(await handleUpdatePollingRate(clamped))) return;
         }
       }
+      const statusUpdates = {};
       if (typeof snap.lod === 'number') {
-        await handleSendCommand(5, 1, [snap.lod]);
+        if (!(await handleSendCommand(5, 1, [snap.lod]))) return;
+        statusUpdates.lod = snap.lod;
       }
       if (typeof snap.sleep_timer === 'number') {
-        await handleSendCommand(7, 1, [snap.sleep_timer, 1, 1]);
+        if (!(await handleSendCommand(7, 1, [snap.sleep_timer, 1, 1]))) return;
+        statusUpdates.sleep_timer = snap.sleep_timer;
       }
       if (
         typeof snap.angle_snap === 'boolean' ||
         typeof snap.motion_sync === 'boolean' ||
         typeof snap.ripple_control === 'boolean'
       ) {
-        await handleSendCommand(8, 1, [
-          snap.angle_snap ? 1 : 0,
-          snap.motion_sync ? 1 : 0,
-          snap.ripple_control ? 1 : 0,
-        ]);
+        const nextFlags = {
+          angle_snap: snap.angle_snap ?? status.angle_snap,
+          motion_sync: snap.motion_sync ?? status.motion_sync,
+          ripple_control: snap.ripple_control ?? status.ripple_control,
+        };
+        if (!(await handleSendCommand(8, 1, [
+          nextFlags.angle_snap ? 1 : 0,
+          nextFlags.motion_sync ? 1 : 0,
+          nextFlags.ripple_control ? 1 : 0,
+        ]))) return;
+        Object.assign(statusUpdates, nextFlags);
+      }
+      if (Object.keys(statusUpdates).length > 0) {
+        setStatus((prev) => ({ ...prev, ...statusUpdates }));
       }
     }
 
@@ -349,12 +358,14 @@ export default function App() {
       <TitleBar status={status} />
 
       <div className="app-shell">
-        {/* Logitech Options+ Style Left Sidebar */}
+        {/* Left Navigation Sidebar */}
         <Header status={status} activeTab={activeTab} setActiveTab={setActiveTab} />
 
         {/* Main Content Stage with Permanent View Mounting */}
         <main className="main-stage">
-          {!status.connected && <DisconnectedBanner />}
+          {!status.connected && (
+            <DisconnectedBanner onReconnect={() => hidService.connectDevice()} />
+          )}
 
           {/* View 1: Buttons */}
           <div
@@ -386,7 +397,6 @@ export default function App() {
           <div
             style={{
               display: activeTab === 'point-and-scroll' ? 'block' : 'none',
-              padding: '32px 40px',
             }}
           >
             <PointAndScroll
@@ -407,7 +417,6 @@ export default function App() {
           <div
             style={{
               display: activeTab === 'profiles' ? 'block' : 'none',
-              padding: '32px 40px',
             }}
           >
             <Profiles
@@ -422,7 +431,6 @@ export default function App() {
           <div
             style={{
               display: activeTab === 'settings' ? 'block' : 'none',
-              padding: '32px 40px',
             }}
           >
             <AppSettings
