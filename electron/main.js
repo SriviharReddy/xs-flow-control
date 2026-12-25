@@ -85,6 +85,7 @@ function getIconPath() {
 }
 
 let lastKnownStatus = null;
+let lastTraySignature = '';
 
 function updateTrayTooltip(status) {
   lastKnownStatus = status || lastKnownStatus;
@@ -113,6 +114,10 @@ function updateTrayTooltip(status) {
   } else {
     tooltip = 'XS Flow Control\nStatus: Disconnected';
   }
+
+  const signature = `${tooltip}|${statusLabel}|${detailsLabel}`;
+  if (signature === lastTraySignature) return;
+  lastTraySignature = signature;
 
   try {
     tray.setToolTip(tooltip);
@@ -195,23 +200,45 @@ function createWindow() {
   // Configure silent WebHID device selection & permissions
   const ses = session.defaultSession;
 
+  const KNOWN_PIDS = new Set([0x026E, 0x026F, 0x026D]); // USB, 2.4G, BLE
+  const hasCollectionReport = (dev, type, reportId) =>
+    Array.isArray(dev?.collections) &&
+    dev.collections.some((c) => Array.isArray(c[type]) && c[type].some((r) => r.reportId === reportId));
+
+  const scoreHidDevice = (dev) => {
+    if (!dev || dev.vendorId !== MOUSE_VID) return -1;
+    let score = KNOWN_PIDS.has(dev.productId) ? 10 : 1;
+    if (hasCollectionReport(dev, 'featureReports', 6)) score += 100;
+    if (hasCollectionReport(dev, 'featureReports', 5)) score += 40;
+    if (hasCollectionReport(dev, 'inputReports', 4)) score += 50;
+    if (Array.isArray(dev.collections) && dev.collections.length > 2) score += 20;
+    return score;
+  };
+
   ses.on('select-hid-device', (event, details, callback) => {
     event.preventDefault();
-    // Prioritize device matching our target mouse VID (0x04F3)
-    const mouse = details.deviceList.find((d) => d.vendorId === MOUSE_VID);
-    if (mouse) {
-      callback(mouse.deviceId);
-    } else if (details.deviceList.length > 0) {
-      callback(details.deviceList[0].deviceId);
+    const list = Array.isArray(details?.deviceList) ? details.deviceList : [];
+    const ranked = list
+      .map((d) => ({ device: d, score: scoreHidDevice(d) }))
+      .filter((entry) => entry.score >= 0)
+      .sort((a, b) => b.score - a.score);
+
+    if (ranked.length > 0) {
+      callback(ranked[0].device.deviceId);
     } else {
       callback('');
     }
   });
 
-  ses.setDevicePermissionHandler(() => true);
-  ses.setPermissionCheckHandler(() => true);
-  ses.setPermissionRequestHandler((_webContents, _permission, callback) => {
-    callback(true);
+  ses.setDevicePermissionHandler((details) => {
+    if (details?.deviceType !== 'hid') return false;
+    return Boolean(details.device && details.device.vendorId === MOUSE_VID);
+  });
+  ses.setPermissionCheckHandler((_webContents, permission) => {
+    return permission === 'hid' || permission === 'clipboard-sanitized-write';
+  });
+  ses.setPermissionRequestHandler((_webContents, permission, callback) => {
+    callback(permission === 'hid' || permission === 'clipboard-sanitized-write');
   });
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
