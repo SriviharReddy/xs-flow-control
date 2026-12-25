@@ -1,5 +1,6 @@
 import React from 'react';
 import appIcon from '../assets/images/app_icon.svg';
+import platform from '../services/platform';
 
 const MinimizeIcon = () => (
   <svg width="10" height="1" viewBox="0 0 10 1" fill="currentColor">
@@ -20,23 +21,15 @@ const CloseIcon = () => (
 );
 
 export default function TitleBar({ status }) {
-  const isElectron = typeof window !== 'undefined' && Boolean(window.electronAPI);
   const connected = Boolean(status?.connected);
 
-  const handleMinimize = () => {
-    if (isElectron) window.electronAPI.minimizeWindow();
-  };
-
-  const handleMaximize = () => {
-    if (isElectron) window.electronAPI.maximizeWindow();
-  };
-
-  const handleClose = () => {
-    if (isElectron) window.electronAPI.closeWindow();
-  };
+  const handleMinimize = () => platform.minimizeWindow();
+  const handleMaximize = () => platform.maximizeWindow();
+  const handleClose = () => platform.closeWindow();
 
   return (
     <header
+      data-tauri-drag-region
       style={{
         height: '38px',
         width: '100%',
@@ -102,7 +95,7 @@ export default function TitleBar({ status }) {
       </div>
 
       {/* Drag spacer */}
-      <div style={{ flex: 1, height: '100%' }} />
+      <div data-tauri-drag-region style={{ flex: 1, height: '100%' }} />
 
       {/* Window Controls */}
       <div

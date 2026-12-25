@@ -2,6 +2,7 @@ import React from 'react';
 import { ExternalLink } from 'lucide-react';
 import HidDiagnostics from './HidDiagnostics';
 import appIcon from '../assets/images/app_icon.svg';
+import platform from '../services/platform';
 
 function ToggleRow({ title, description, checked, onChange }) {
   return (
@@ -116,7 +117,7 @@ export default function AppSettings({ config = {}, onUpdateConfig }) {
                         borderRadius: '6px',
                       }}
                     >
-                      v2.1.1
+                      v2.2.0
                     </span>
                   </div>
                   <p style={{ margin: '3px 0 0 0', fontSize: '12px', color: 'var(--text-secondary)' }}>
@@ -126,14 +127,7 @@ export default function AppSettings({ config = {}, onUpdateConfig }) {
               </div>
 
               <button
-                onClick={() => {
-                  const url = 'https://github.com/SriviharReddy/xs-flow-control';
-                  if (typeof window !== 'undefined' && window.electronAPI?.openExternal) {
-                    window.electronAPI.openExternal(url);
-                  } else {
-                    window.open(url, '_blank');
-                  }
-                }}
+                onClick={() => platform.openExternal('https://github.com/SriviharReddy/xs-flow-control')}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -167,7 +161,7 @@ export default function AppSettings({ config = {}, onUpdateConfig }) {
 
             <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', color: 'var(--text-muted)' }}>
               <span>MIT License</span>
-              <span>Electron · React · WebHID</span>
+              <span>Tauri 2 · React · Rust</span>
             </div>
           </div>
         </div>

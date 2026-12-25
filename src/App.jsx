@@ -9,6 +9,7 @@ import AppSettings from './components/AppSettings';
 import DisconnectedBanner from './components/DisconnectedBanner';
 import Toast from './components/Toast';
 import { hidService } from './services/hidService';
+import platform from './services/platform';
 import './styles/theme.css';
 
 const DPI_STORAGE_KEY = 'xsflow_dpi_config';
@@ -103,9 +104,7 @@ export default function App() {
           current_level: next.activeStageIdx,
           current_dpi: activeDpi,
         };
-        if (typeof window !== 'undefined' && window.electronAPI?.updateTrayStatus) {
-          window.electronAPI.updateTrayStatus(updated);
-        }
+        platform.updateTrayStatus(updated);
         return updated;
       });
 
@@ -113,18 +112,16 @@ export default function App() {
     });
   }, []);
 
-  // Load persisted app preferences from Electron main process
+  // Load persisted app preferences from desktop runtime
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.electronAPI?.getConfig) {
-      window.electronAPI
-        .getConfig()
-        .then((cfg) => {
-          if (cfg && typeof cfg === 'object') {
-            setConfig((prev) => ({ ...prev, ...cfg }));
-          }
-        })
-        .catch((err) => console.warn('[Config] Failed to load config:', err));
-    }
+    platform
+      .getConfig()
+      .then((cfg) => {
+        if (cfg && typeof cfg === 'object') {
+          setConfig((prev) => ({ ...prev, ...cfg }));
+        }
+      })
+      .catch((err) => console.warn('[Config] Failed to load config:', err));
   }, []);
 
   const [buttons, setButtons] = useState({
@@ -155,9 +152,7 @@ export default function App() {
           current_dpi: resolvedDpi,
         };
 
-        if (typeof window !== 'undefined' && window.electronAPI?.updateTrayStatus) {
-          window.electronAPI.updateTrayStatus(nextStatus);
-        }
+        platform.updateTrayStatus(nextStatus);
         return nextStatus;
       });
     });
@@ -221,9 +216,7 @@ export default function App() {
     if (!(await handleSendCommand(4, 1, [POLLING_RATE_CODES[rate]]))) return false;
     setStatus((prev) => {
       const next = { ...prev, polling_rate: rate };
-      if (typeof window !== 'undefined' && window.electronAPI?.updateTrayStatus) {
-        window.electronAPI.updateTrayStatus(next);
-      }
+      platform.updateTrayStatus(next);
       return next;
     });
     return true;
@@ -238,9 +231,7 @@ export default function App() {
     if (!ensureConfigurable()) return;
     setStatus((prev) => {
       const next = { ...prev, ...newSettings };
-      if (typeof window !== 'undefined' && window.electronAPI?.updateTrayStatus) {
-        window.electronAPI.updateTrayStatus(next);
-      }
+      platform.updateTrayStatus(next);
       return next;
     });
   };
@@ -437,12 +428,10 @@ export default function App() {
               config={config}
               onUpdateConfig={(newCfg) => {
                 setConfig(newCfg);
-                if (typeof window !== 'undefined' && window.electronAPI?.setConfig) {
-                  window.electronAPI.setConfig(newCfg).catch((err) => {
-                    console.warn('[Electron IPC] setConfig failed:', err);
-                    setToastMessage(`⚠️ Failed to save settings — ${err}`);
-                  });
-                }
+                platform.setConfig(newCfg).catch((err) => {
+                  console.warn('[Config] setConfig failed:', err);
+                  setToastMessage(`⚠️ Failed to save settings — ${err}`);
+                });
               }}
             />
           </div>

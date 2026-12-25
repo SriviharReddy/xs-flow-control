@@ -1,8 +1,11 @@
+import { isTauri, tauriInvoke } from './platform.js';
+
 /**
- * Client WebHID Protocol Service for XS Flow Control
- * Directly communicates with XS Flow series mice via Chromium's navigator.hid
- * Supports USB, 2.4G Dongle, and Bluetooth LE — including BLE's split
- * HID-over-GATT collection topology (col05 input report 4, col06 feature reports 5/6).
+ * Unified HID Protocol Service for XS Flow Control.
+ * - Inside Tauri 2 (primary desktop runtime): delegates to native Win32 Rust
+ *   commands (overlapped col05/col06 BLE telemetry + HidD_SetFeature with
+ *   report 188 echo verification for Windows hidbthle.sys).
+ * - In browsers / unit tests: uses Chromium WebHID (or injected mock `hid`).
  */
 
 export const VENDOR_ID = 0x04F3; // 1267
@@ -38,6 +41,7 @@ export const DEFAULT_STATUS = {
   has_battery: false,
   battery_level: 0,
   battery_status: 0,
+  light_effect_mode: 0,
   current_level: 1,
   current_dpi: 1600,
   polling_rate: 1000,
@@ -359,6 +363,8 @@ export class HidService {
     this.lastPollAt = null;
     this.lastReportAt = null;
     this.lastWriteAt = 0;
+    this.tauriDiag = null;
+    this.tauriActive = options.hid ? false : isTauri();
 
     this.handleInputReport = this.handleInputReport.bind(this);
     this.handleConnect = this.handleConnect.bind(this);
@@ -404,6 +410,11 @@ export class HidService {
 
   clearDiagnostics() {
     this.logs = [];
+    if (this.tauriActive) {
+      tauriInvoke('clear_hid_diagnostics')
+        .then(() => this.refreshTauriDiagnostics())
+        .catch(() => {});
+    }
     for (const listener of this.logListeners) {
       try {
         listener([]);
@@ -411,7 +422,27 @@ export class HidService {
     }
   }
 
+  async refreshTauriDiagnostics() {
+    if (!this.tauriActive) return;
+    try {
+      const snap = await tauriInvoke('get_hid_diagnostics');
+      this.tauriDiag = snap;
+      this.logs = Array.isArray(snap?.logs) ? snap.logs : [];
+      for (const listener of this.logListeners) {
+        try {
+          listener(this.logs);
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
   getDiagnostics() {
+    if (this.tauriActive && this.tauriDiag) {
+      return {
+        ...this.tauriDiag,
+        logs: [...(this.tauriDiag.logs || [])],
+      };
+    }
     return {
       connected: this.status.connected,
       mode: this.status.connection_mode,
@@ -485,6 +516,19 @@ export class HidService {
   async init() {
     if (this.initialized) return;
     this.initialized = true;
+
+    if (this.tauriActive) {
+      await this.connectDevice();
+      clearInterval(this.pollTimer);
+      this.pollTimer = setInterval(() => {
+        if (this.pollInFlight) return;
+        if (this.status.connection_mode === 'BT' && Date.now() - this.lastWriteAt < 1500) {
+          return;
+        }
+        this.pollStatusReport().catch(() => {});
+      }, 4000);
+      return;
+    }
 
     const hid = this.getHid();
     if (!hid) {
@@ -560,6 +604,11 @@ export class HidService {
   }
 
   async _connectDeviceInternal() {
+    if (this.tauriActive) {
+      await this.pollStatusReport();
+      return Boolean(this.status.connected);
+    }
+
     try {
       const hid = this.getHid();
       if (!hid) return false;
@@ -687,6 +736,25 @@ export class HidService {
    * Triggers the mouse firmware to emit Report ID 4 telemetry via feature report 5.
    */
   pollStatusReport() {
+    if (this.tauriActive) {
+      if (this.pollInFlight) return Promise.resolve();
+      this.pollInFlight = true;
+      return tauriInvoke('get_device_status')
+        .then((next) => {
+          if (next && typeof next === 'object') {
+            const currentDpi = this.stages?.[next.current_level]?.dpi || this.status.current_dpi;
+            this.updateStatus({ ...next, current_dpi: currentDpi });
+          }
+          return this.refreshTauriDiagnostics();
+        })
+        .catch((err) => {
+          this.addLog('warn', `Status poll error: ${err?.message || err}`);
+        })
+        .finally(() => {
+          this.pollInFlight = false;
+        });
+    }
+
     if (this.pollInFlight) return Promise.resolve();
     this.pollInFlight = true;
 
@@ -755,6 +823,22 @@ export class HidService {
    * Sends a configuration command feature report (Report ID 6) serialized via ioQueue.
    */
   async sendCommand(cmdId, actionId, data = []) {
+    if (this.tauriActive) {
+      this.lastWriteAt = Date.now();
+      try {
+        const ok = await tauriInvoke('send_mouse_command', {
+          cmdId,
+          actionId,
+          data: Array.from(data, (b) => b & 0xFF),
+        });
+        await this.refreshTauriDiagnostics();
+        return ok;
+      } catch (err) {
+        await this.refreshTauriDiagnostics();
+        throw new Error(typeof err === 'string' ? err : err?.message || String(err));
+      }
+    }
+
     // Reconnect before entering ioQueue: connectDevice() triggers pollStatusReport(),
     // which also uses ioQueue and would deadlock if awaited from inside an enqueued task.
     if (!this.featureDevice || !this.featureDevice.opened) {
