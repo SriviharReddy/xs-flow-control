@@ -7,6 +7,7 @@ import {
   HidService,
   buildCommandPacket,
   getReportByteLength,
+  matchesEchoReport,
   nextSeq,
   parseStatusReport,
   selectVendorDevices,
@@ -339,6 +340,129 @@ test('HidService serializes concurrent sendCommand calls through ioQueue', async
     assert.equal(maxConcurrent, 1);
   } finally {
     svc.cleanupDevice();
+  }
+});
+
+test('matchesEchoReport validates report 188 echo framing and packet header bytes', () => {
+  const pkt = buildCommandPacket(2, 0x41, 2, [1, 0x1F]);
+  const validEcho = new DataView(new Uint8Array([188, 6, pkt[0], pkt[1], pkt[2], pkt[3], 1, 0x1F]).buffer);
+  assert.equal(matchesEchoReport(validEcho, pkt), true);
+
+  // Wrong seq
+  const wrongSeq = new DataView(new Uint8Array([188, 6, pkt[0], pkt[1] + 1, pkt[2], pkt[3], 1, 0x1F]).buffer);
+  assert.equal(matchesEchoReport(wrongSeq, pkt), false);
+
+  // Wrong report ID
+  const wrongRid = new DataView(new Uint8Array([189, 6, pkt[0], pkt[1], pkt[2], pkt[3], 1, 0x1F]).buffer);
+  assert.equal(matchesEchoReport(wrongRid, pkt), false);
+
+  // Truncated
+  const shortEcho = new DataView(new Uint8Array([188, 6, pkt[0], pkt[1]]).buffer);
+  assert.equal(matchesEchoReport(shortEcho, pkt), false);
+});
+
+test('HidService verifies Windows BLE hidbthle.sys false write error via echo report 188 and ACK 6', async () => {
+  // Case 1: sendFeatureReport throws, but firmware received it (echo #188 matches, ACK #6 = 1)
+  let lastPacket = null;
+  let ackAvailable = 0;
+  const col06Ble = makeMockDevice({
+    productId: PRODUCT_IDS.BLE,
+    collections: [
+      {
+        inputReports: [{ reportId: 4 }],
+        featureReports: [
+          { reportId: 5, items: [{ reportSize: 8, reportCount: 31 }] },
+          { reportId: 6, items: [{ reportSize: 8, reportCount: 31 }] },
+          { reportId: 188, items: [{ reportSize: 8, reportCount: 7 }] },
+        ],
+      },
+    ],
+    onSendFeatureReport: async (_rid, data) => {
+      // Simulate hidbthle.sys delivering the command then throwing ERROR_INVALID_HANDLE
+      lastPacket = data;
+      ackAvailable = 1;
+      throw new Error('Failed to write the feature report.');
+    },
+    onReceiveFeatureReport: async (reportId) => {
+      if (reportId === 5) return new DataView(new Uint8Array([5]).buffer);
+      if (reportId === 188) {
+        return new DataView(
+          new Uint8Array([188, 6, lastPacket[0], lastPacket[1], lastPacket[2], lastPacket[3], lastPacket[4], lastPacket[5]]).buffer
+        );
+      }
+      const ack = ackAvailable;
+      ackAvailable = 0; // consume-on-read like real firmware
+      return new DataView(new Uint8Array([6, ack]).buffer);
+    },
+  });
+  const svc1 = new HidService({ hid: makeMockHid([col06Ble]), sleepFn: async () => {} });
+  try {
+    await svc1.init();
+    const ok = await svc1.sendCommand(2, 2, [1, 0x1F]);
+    assert.equal(ok, true);
+    assert.equal(col06Ble.calls.filter((c) => c.op === 'sendFeatureReport').length, 1);
+  } finally {
+    svc1.cleanupDevice();
+  }
+
+  // Case 2: sendFeatureReport throws and echo #188 does NOT match -> retries 3x and throws
+  const col06Mismatch = makeMockDevice({
+    productId: PRODUCT_IDS.BLE,
+    collections: [
+      {
+        inputReports: [{ reportId: 4 }],
+        featureReports: [{ reportId: 5 }, { reportId: 6 }, { reportId: 188 }],
+      },
+    ],
+    onSendFeatureReport: async () => {
+      throw new Error('Failed to write the feature report.');
+    },
+    onReceiveFeatureReport: async (reportId) => {
+      if (reportId === 5) return new DataView(new Uint8Array([5]).buffer);
+      if (reportId === 188) return new DataView(new Uint8Array([188, 6, 4, 99, 1, 0, 4, 255]).buffer);
+      return new DataView(new Uint8Array([6, 0]).buffer);
+    },
+  });
+  const svc2 = new HidService({ hid: makeMockHid([col06Mismatch]), sleepFn: async () => {} });
+  try {
+    await svc2.init();
+    await assert.rejects(() => svc2.sendCommand(2, 2, [1, 0x1F]), /Failed to write the feature report/);
+    assert.equal(col06Mismatch.calls.filter((c) => c.op === 'sendFeatureReport').length, 3);
+  } finally {
+    svc2.cleanupDevice();
+  }
+
+  // Case 3: echo #188 matches, but firmware explicitly returned ACK=0 -> retries and rejects
+  let lastBadPacket = null;
+  const col06Nack = makeMockDevice({
+    productId: PRODUCT_IDS.BLE,
+    collections: [
+      {
+        inputReports: [{ reportId: 4 }],
+        featureReports: [{ reportId: 5 }, { reportId: 6 }, { reportId: 188 }],
+      },
+    ],
+    onSendFeatureReport: async (_rid, data) => {
+      lastBadPacket = data;
+      throw new Error('Failed to write the feature report.');
+    },
+    onReceiveFeatureReport: async (reportId) => {
+      if (reportId === 5) return new DataView(new Uint8Array([5]).buffer);
+      if (reportId === 188) {
+        return new DataView(
+          new Uint8Array([188, 6, lastBadPacket[0], lastBadPacket[1], lastBadPacket[2], lastBadPacket[3], 0, 0]).buffer
+        );
+      }
+      return new DataView(new Uint8Array([6, 0]).buffer);
+    },
+  });
+  const svc3 = new HidService({ hid: makeMockHid([col06Nack]), sleepFn: async () => {} });
+  try {
+    await svc3.init();
+    await assert.rejects(() => svc3.sendCommand(2, 2, [1, 0x1F]), /ACK status 0/);
+    assert.equal(col06Nack.calls.filter((c) => c.op === 'sendFeatureReport').length, 3);
+  } finally {
+    svc3.cleanupDevice();
   }
 });
 

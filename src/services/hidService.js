@@ -73,6 +73,24 @@ export function getConnectionMode(productId) {
 }
 
 /**
+ * Verify whether a WebHID echo feature report (Report ID 188 / 0xBC) matches
+ * the command packet that was just sent on Report ID 6.
+ * Layout (including report ID at byte 0 per WebHID receiveFeatureReport):
+ *   [0xBC, 0x06, cmdId, seq, actionId, checksum, data0, data1]
+ */
+export function matchesEchoReport(echoData, packet) {
+  if (!echoData || !packet || echoData.byteLength < 6 || packet.byteLength < 4) return false;
+  return (
+    echoData.getUint8(0) === 188 &&
+    echoData.getUint8(1) === 6 &&
+    echoData.getUint8(2) === packet[0] &&
+    echoData.getUint8(3) === packet[1] &&
+    echoData.getUint8(4) === packet[2] &&
+    echoData.getUint8(5) === packet[3]
+  );
+}
+
+/**
  * Check whether a WebHID device declares a specific report ID.
  * @param {HIDDevice} device
  * @param {'inputReports'|'outputReports'|'featureReports'} reportType
@@ -781,10 +799,72 @@ export class HidService {
             formatHex(packet)
           );
 
-          await this.featureDevice.sendFeatureReport(6, packet);
+          let writeError = null;
+          try {
+            await this.featureDevice.sendFeatureReport(6, packet);
+          } catch (err) {
+            writeError = err;
+            this.addLog(
+              'warn',
+              `sendFeatureReport attempt ${attempt + 1}/${maxRetries} threw: ${err?.message || err}`
+            );
+          }
 
           const ackDelay = isBT ? 100 + attempt * 40 : 60;
           await this.sleepFn(ackDelay);
+
+          // On Windows BLE (hidbthle.sys), HidD_SetFeature for report 6 often returns
+          // ERROR_INVALID_HANDLE (WebHID: "Failed to write the feature report.") even
+          // after the mouse firmware receives, executes, and echoes the command in
+          // feature report 188 (0xBC) with ACK=1 in report 6. Verify before failing.
+          if (writeError) {
+            let echoMatched = false;
+            if (hasReport(this.featureDevice, 'featureReports', 188)) {
+              try {
+                const echoData = await this.featureDevice.receiveFeatureReport(188);
+                echoMatched = matchesEchoReport(echoData, packet);
+                this.addLog(
+                  echoMatched ? 'ack' : 'warn',
+                  `Echo #188 verify for ${cmdId}/${actionId} seq=${this.seq}: ${echoMatched ? 'MATCH' : 'MISMATCH'}`,
+                  formatHex(echoData)
+                );
+              } catch (echoErr) {
+                this.addLog('warn', `Echo #188 read failed: ${echoErr?.message || echoErr}`);
+              }
+            }
+
+            if (echoMatched) {
+              try {
+                const ackData = await this.featureDevice.receiveFeatureReport(6);
+                if (ackData && ackData.byteLength > 1) {
+                  const ackStatus = ackData.getUint8(1);
+                  this.addLog('ack', `BLE verified ${cmdId}/${actionId} ackStatus=${ackStatus}`, formatHex(ackData));
+                  if (ackStatus === 1) {
+                    return true;
+                  }
+                  lastError = new Error(`Device rejected command ${cmdId}/${actionId} (ACK status ${ackStatus})`);
+                  continue;
+                }
+              } catch (ackErr) {
+                this.addLog('warn', `ACK #6 read failed after echo match: ${ackErr?.message || ackErr}`);
+              }
+              return true;
+            }
+
+            // Fallback if BLE firmware omits report 188: check ACK report 6 directly.
+            if (isBT && !hasReport(this.featureDevice, 'featureReports', 188)) {
+              try {
+                const ackData = await this.featureDevice.receiveFeatureReport(6);
+                if (ackData && ackData.byteLength > 1 && ackData.getUint8(1) === 1) {
+                  this.addLog('ack', `BLE write verified via ACK #6 for ${cmdId}/${actionId}`, formatHex(ackData));
+                  return true;
+                }
+              } catch (_) {}
+            }
+
+            lastError = writeError;
+            continue;
+          }
 
           try {
             const ackData = await this.featureDevice.receiveFeatureReport(6);
