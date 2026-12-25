@@ -36,6 +36,9 @@ jobs:
       - name: Run frontend unit tests
         run: npm test
 
+      - name: Build frontend (needed by tauri::generate_context!)
+        run: npm run build
+
       - name: Run Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
