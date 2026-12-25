@@ -7,7 +7,7 @@
 
   <p>
     <a href="https://github.com/SriviharReddy/xs-flow-control/releases/latest"><img src="https://img.shields.io/github/v/release/SriviharReddy/xs-flow-control?style=for-the-badge&logo=github&color=00E5A3&logoColor=black" alt="Latest Release" /></a>
-    <a href="https://github.com/SriviharReddy/xs-flow-control/actions"><img src="https://img.shields.io/github/actions/workflow/status/SriviharReddy/xs-flow-control/build.yml?style=for-the-badge&logo=github-actions&label=Build&color=00B4D8" alt="CI Status" /></a>
+    <a href="https://github.com/SriviharReddy/xs-flow-control/actions"><img src="https://img.shields.io/github/actions/workflow/status/SriviharReddy/xs-flow-control/release.yml?style=for-the-badge&logo=github-actions&label=Release&color=00B4D8" alt="Release CI Status" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-white?style=for-the-badge" alt="License: MIT" /></a>
     <img src="https://img.shields.io/badge/Platform-Windows%2011%20%2F%2010-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Platform: Windows" />
   </p>
