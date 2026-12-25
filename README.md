@@ -84,7 +84,7 @@ Multi-stage DPI switcher, fine-adjust precision scrub rail with notch markers, p
 
 Pre-compiled Windows installers are available on the [**Releases**](https://github.com/SriviharReddy/xs-flow-control/releases/latest) page.
 
-1. Download **`XS.Flow.Control.Setup.2.1.0.exe`**.
+1. Download **`XS.Flow.Control.Setup.2.1.1.exe`**.
 2. Run the installer to set up the app and create desktop/start menu shortcuts.
 3. Turn on your XS Flow mouse via Bluetooth, 2.4G dongle, or USB cable—the app connects automatically.
 
@@ -124,7 +124,7 @@ npm run build
 
 The compiled NSIS installer will be output to:
 ```
-release/XS Flow Control Setup 2.1.0.exe
+release/XS Flow Control Setup 2.1.1.exe
 ```
 
 ---

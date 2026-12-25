@@ -116,7 +116,7 @@ export default function AppSettings({ config = {}, onUpdateConfig }) {
                         borderRadius: '6px',
                       }}
                     >
-                      v2.1.0
+                      v2.1.1
                     </span>
                   </div>
                   <p style={{ margin: '3px 0 0 0', fontSize: '12px', color: 'var(--text-secondary)' }}>
