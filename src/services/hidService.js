@@ -1,18 +1,37 @@
 /**
  * Client WebHID Protocol Service for XS Flow Control
  * Directly communicates with XS Flow series mice via Chromium's navigator.hid
- * Supports USB, 2.4G Dongle, and Bluetooth LE with full read/write capabilities.
+ * Supports USB, 2.4G Dongle, and Bluetooth LE — including BLE's split
+ * HID-over-GATT collection topology (col05 input report 4, col06 feature reports 5/6).
  */
 
-const VENDOR_ID = 0x04F3; // 1267
+export const VENDOR_ID = 0x04F3; // 1267
 
-const PRODUCT_IDS = {
+export const PRODUCT_IDS = {
   BLE: 0x026D,      // 621
   USB: 0x026E,      // 622
   WIRELESS: 0x026F, // 623
 };
 
-const DEFAULT_STATUS = {
+const KNOWN_PIDS = new Set(Object.values(PRODUCT_IDS));
+
+export const POLLING_RATE_FROM_CODE = {
+  1: 1000,
+  2: 500,
+  4: 250,
+  8: 125,
+};
+
+export const SENSOR_NAMES = {
+  0x03: 'PAW3220',
+  0x20: 'PAW3220',
+  0x11: 'PAW3311',
+  0x95: 'PAW3395',
+};
+
+const MAX_LOG_ENTRIES = 120;
+
+export const DEFAULT_STATUS = {
   connected: false,
   connection_mode: 'Disconnected',
   writable: false,
@@ -31,21 +50,375 @@ const DEFAULT_STATUS = {
   ripple_control: false,
 };
 
-class HidService {
-  constructor() {
-    this.device = null;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const formatHex = (data) => {
+  if (!data) return '';
+  const bytes = data instanceof DataView
+    ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+    : data instanceof Uint8Array
+      ? data
+      : new Uint8Array(data);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+};
+
+/**
+ * Determine connection mode label from a HID Product ID.
+ */
+export function getConnectionMode(productId) {
+  if (productId === PRODUCT_IDS.WIRELESS) return '2.4G';
+  if (productId === PRODUCT_IDS.USB) return 'USB';
+  if (productId === PRODUCT_IDS.BLE) return 'BT';
+  return 'BT';
+}
+
+/**
+ * Check whether a WebHID device declares a specific report ID.
+ * @param {HIDDevice} device
+ * @param {'inputReports'|'outputReports'|'featureReports'} reportType
+ * @param {number} reportId
+ */
+export function hasReport(device, reportType, reportId) {
+  if (!device || !Array.isArray(device.collections)) return false;
+  return device.collections.some((c) =>
+    Array.isArray(c[reportType]) && c[reportType].some((r) => r.reportId === reportId)
+  );
+}
+
+/**
+ * Compute declared payload byte length (excluding report ID) for a report, if available.
+ */
+export function getReportByteLength(device, reportType, reportId) {
+  if (!device || !Array.isArray(device.collections)) return null;
+  for (const collection of device.collections) {
+    const reports = collection[reportType];
+    if (!Array.isArray(reports)) continue;
+    const match = reports.find((r) => r.reportId === reportId);
+    if (!match) continue;
+    if (!Array.isArray(match.items) || match.items.length === 0) return null;
+    const totalBits = match.items.reduce((sum, item) => {
+      const size = Number(item.reportSize) || 0;
+      const count = Number(item.reportCount) || 0;
+      return sum + size * count;
+    }, 0);
+    if (totalBits > 0) return Math.ceil(totalBits / 8);
+  }
+  return null;
+}
+
+/**
+ * Select the feature (reports 5/6) and input (report 4) WebHID collections.
+ * - USB / 2.4G expose a single combined vendor collection (mi_01&col04).
+ * - BLE (0x026D) splits them across col05 (input report 4) and col06 (feature reports 5/6).
+ */
+export function selectVendorDevices(devices) {
+  const allVendor = (devices || []).filter((d) => d && d.vendorId === VENDOR_ID);
+  if (allVendor.length === 0) {
+    return {
+      featureDevice: null,
+      inputDevice: null,
+      mode: 'Disconnected',
+      writable: false,
+      matchedDevices: [],
+    };
+  }
+
+  const knownPidDevices = allVendor.filter((d) => KNOWN_PIDS.has(d.productId));
+  const pool = knownPidDevices.length > 0 ? knownPidDevices : allVendor;
+
+  // Group by productId so we never mix collections from different transports
+  // (e.g., USB cable plugged in while BLE is also paired).
+  const byPid = new Map();
+  for (const dev of pool) {
+    if (!byPid.has(dev.productId)) byPid.set(dev.productId, []);
+    byPid.get(dev.productId).push(dev);
+  }
+
+  // Prefer USB > 2.4G > BLE when multiple transports are simultaneously connected.
+  const pidPriority = [PRODUCT_IDS.USB, PRODUCT_IDS.WIRELESS, PRODUCT_IDS.BLE];
+  const orderedPids = [...byPid.keys()].sort((a, b) => {
+    const ia = pidPriority.indexOf(a);
+    const ib = pidPriority.indexOf(b);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+  });
+
+  const selectedPid = orderedPids[0];
+  const candidates = byPid.get(selectedPid);
+
+  const anyHasFeatureMeta = candidates.some((d) =>
+    Array.isArray(d.collections) && d.collections.some((c) => Array.isArray(c.featureReports) && c.featureReports.length > 0)
+  );
+  const anyHasInputMeta = candidates.some((d) =>
+    Array.isArray(d.collections) && d.collections.some((c) => Array.isArray(c.inputReports) && c.inputReports.length > 0)
+  );
+
+  // 1. Prefer a single combined collection carrying both input(4) and feature(6 or 5).
+  const combined = candidates.find(
+    (d) => hasReport(d, 'inputReports', 4) && (hasReport(d, 'featureReports', 6) || hasReport(d, 'featureReports', 5))
+  );
+
+  let featureDevice = combined || null;
+  let inputDevice = combined || null;
+
+  if (!combined) {
+    featureDevice =
+      candidates.find((d) => hasReport(d, 'featureReports', 6)) ||
+      candidates.find((d) => hasReport(d, 'featureReports', 5)) ||
+      candidates.find((d) => Array.isArray(d.collections) && d.collections.length > 2) ||
+      null;
+
+    inputDevice =
+      candidates.find((d) => hasReport(d, 'inputReports', 4)) ||
+      null;
+
+    // Fallback when Chromium omits report descriptor metadata
+    if (!featureDevice && !anyHasFeatureMeta) {
+      featureDevice = inputDevice || candidates[0];
+    }
+    if (!inputDevice && !anyHasInputMeta) {
+      inputDevice = featureDevice || candidates[0];
+    }
+    if (!featureDevice && !inputDevice) {
+      featureDevice = candidates[0];
+      inputDevice = candidates[0];
+    }
+  }
+
+  const writable = Boolean(
+    featureDevice && (hasReport(featureDevice, 'featureReports', 6) || !anyHasFeatureMeta)
+  );
+
+  return {
+    featureDevice,
+    inputDevice,
+    mode: getConnectionMode(selectedPid),
+    writable,
+    matchedDevices: candidates,
+  };
+}
+
+/**
+ * Advance sequence counter in the range 1..=255 (never 0), matching vendor app.
+ */
+export function nextSeq(current) {
+  const next = ((Number(current) || 0) + 1) & 0xFF;
+  return next === 0 ? 1 : next;
+}
+
+/**
+ * Build a command packet with checksum inserted at index 3.
+ * Matches vendor 31-byte format: [cmdId, seq, actionId, checksum, data..., padding].
+ * If targetLength > 31 (e.g., wider BLE descriptor), appends padValue bytes.
+ */
+export function buildCommandPacket(cmdId, seq, actionId, dataBytes = [], padValue = 255, targetLength = null) {
+  const payload = [cmdId & 0xFF, seq & 0xFF, actionId & 0xFF];
+  for (let i = 0; i < dataBytes.length; i++) {
+    payload.push(dataBytes[i] & 0xFF);
+  }
+  while (payload.length < 30) {
+    payload.push(padValue & 0xFF);
+  }
+  if (payload.length > 30) {
+    payload.length = 30;
+  }
+
+  // Checksum: (6 + sum(all 30 bytes)) & 0xFF inserted at index 3
+  let sum = 6;
+  for (let i = 0; i < payload.length; i++) {
+    sum += payload[i];
+  }
+  payload.splice(3, 0, sum & 0xFF);
+
+  if (typeof targetLength === 'number' && targetLength > payload.length) {
+    while (payload.length < targetLength) {
+      payload.push(padValue & 0xFF);
+    }
+  }
+
+  return new Uint8Array(payload);
+}
+
+/**
+ * Decode an incoming Report ID 4 telemetry payload (report ID already stripped by WebHID).
+ * Layout: [?, dpiLevel, rateCode, battery, batteryStatus, lightMode, ?, (sensorType)]
+ * Returns null for truncated, all-zero, or unrecognized polling-rate payloads.
+ */
+export function parseStatusReport(data) {
+  if (!data) return null;
+  const bytes = data instanceof DataView
+    ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+    : data instanceof Uint8Array
+      ? data
+      : new Uint8Array(data);
+
+  if (bytes.byteLength < 8) return null;
+
+  let allZeros = true;
+  for (let i = 0; i < bytes.byteLength; i++) {
+    if (bytes[i] !== 0) {
+      allZeros = false;
+      break;
+    }
+  }
+  if (allZeros) return null;
+
+  const currentLevel = bytes[1];
+  const rateCode = bytes[2];
+  const pollingRate = POLLING_RATE_FROM_CODE[rateCode];
+  if (!pollingRate) return null;
+
+  const batteryLevel = Math.min(100, bytes[3]);
+  const batteryStatus = bytes[4];
+  const lightEffectMode = bytes[5];
+
+  const sensorIdx = bytes.byteLength >= 9 ? 8 : 7;
+  const sensorType = bytes.byteLength > sensorIdx ? bytes[sensorIdx] : 0;
+  const sensorName = SENSOR_NAMES[sensorType] || 'Unknown';
+
+  return {
+    current_level: currentLevel,
+    polling_rate: pollingRate,
+    battery_level: batteryLevel,
+    battery_status: batteryStatus,
+    light_effect_mode: lightEffectMode,
+    sensor_type: sensorType,
+    sensor_name: sensorName,
+  };
+}
+
+/**
+ * Summarize a WebHID device and its collections for diagnostics.
+ */
+export function describeDevice(device) {
+  if (!device) return null;
+  const summarizeReports = (reports) =>
+    (Array.isArray(reports) ? reports : []).map((r) => {
+      const totalBits = (Array.isArray(r.items) ? r.items : []).reduce(
+        (sum, item) => sum + (Number(item.reportSize) || 0) * (Number(item.reportCount) || 0),
+        0
+      );
+      return {
+        reportId: r.reportId,
+        byteLength: totalBits > 0 ? Math.ceil(totalBits / 8) : null,
+      };
+    });
+
+  return {
+    vendorId: `0x${(device.vendorId ?? 0).toString(16).toUpperCase().padStart(4, '0')}`,
+    productId: `0x${(device.productId ?? 0).toString(16).toUpperCase().padStart(4, '0')}`,
+    productName: device.productName || 'Unknown Device',
+    opened: Boolean(device.opened),
+    collections: (Array.isArray(device.collections) ? device.collections : []).map((c) => ({
+      usagePage: `0x${(c.usagePage ?? 0).toString(16).toUpperCase().padStart(4, '0')}`,
+      usage: `0x${(c.usage ?? 0).toString(16).toUpperCase().padStart(4, '0')}`,
+      inputReports: summarizeReports(c.inputReports),
+      outputReports: summarizeReports(c.outputReports),
+      featureReports: summarizeReports(c.featureReports),
+    })),
+  };
+}
+
+export class HidService {
+  constructor(options = {}) {
+    this.hid = options.hid ?? null; // Optional injection for unit tests
+    this.sleepFn = options.sleepFn ?? sleep;
+    this.featureDevice = null;
+    this.inputDevice = null;
+    this.allVendorDevices = [];
     this.status = { ...DEFAULT_STATUS };
     this.listeners = new Set();
+    this.logListeners = new Set();
+    this.logs = [];
     this.seq = 1;
     this.pollTimer = null;
+    this.pollInFlight = false;
+    this.ioQueue = Promise.resolve();
     this.isConnecting = false;
     this.initialized = false;
     this.stages = null;
     this.activeStageIdx = 1;
+    this.lastPollAt = null;
+    this.lastReportAt = null;
+    this.lastWriteAt = 0;
 
     this.handleInputReport = this.handleInputReport.bind(this);
     this.handleConnect = this.handleConnect.bind(this);
     this.handleDisconnect = this.handleDisconnect.bind(this);
+  }
+
+  get device() {
+    return this.featureDevice || this.inputDevice;
+  }
+
+  getHid() {
+    if (this.hid) return this.hid;
+    if (typeof navigator !== 'undefined' && navigator.hid) return navigator.hid;
+    return null;
+  }
+
+  addLog(level, message, meta = null) {
+    const entry = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      ts: new Date().toISOString(),
+      level,
+      message,
+      meta,
+    };
+    this.logs.push(entry);
+    if (this.logs.length > MAX_LOG_ENTRIES) {
+      this.logs.splice(0, this.logs.length - MAX_LOG_ENTRIES);
+    }
+    for (const listener of this.logListeners) {
+      try {
+        listener(this.logs);
+      } catch (_) {}
+    }
+  }
+
+  subscribeLogs(listener) {
+    this.logListeners.add(listener);
+    listener([...this.logs]);
+    return () => {
+      this.logListeners.delete(listener);
+    };
+  }
+
+  clearDiagnostics() {
+    this.logs = [];
+    for (const listener of this.logListeners) {
+      try {
+        listener([]);
+      } catch (_) {}
+    }
+  }
+
+  getDiagnostics() {
+    return {
+      connected: this.status.connected,
+      mode: this.status.connection_mode,
+      writable: this.status.writable,
+      splitCollections: Boolean(
+        this.featureDevice && this.inputDevice && this.featureDevice !== this.inputDevice
+      ),
+      lastPollAt: this.lastPollAt,
+      lastReportAt: this.lastReportAt,
+      featureDevice: describeDevice(this.featureDevice),
+      inputDevice: describeDevice(this.inputDevice),
+      allVendorDevices: this.allVendorDevices.map(describeDevice),
+      logs: [...this.logs],
+    };
+  }
+
+  /**
+   * Serialize all HID/GATT operations so polls and multi-packet writes never collide.
+   */
+  enqueue(task) {
+    const run = this.ioQueue.then(task, task);
+    this.ioQueue = run.then(
+      () => undefined,
+      () => undefined
+    );
+    return run;
   }
 
   /**
@@ -63,11 +436,6 @@ class HidService {
     });
   }
 
-  /**
-   * Subscribe to device status changes.
-   * @param {Function} listener Callback receiving updated status object.
-   * @returns {Function} Unsubscribe cleanup function.
-   */
   subscribe(listener) {
     this.listeners.add(listener);
     listener(this.status);
@@ -95,157 +463,195 @@ class HidService {
     return this.status;
   }
 
-  /**
-   * Initialize WebHID listeners and attempt immediate connection.
-   */
   async init() {
     if (this.initialized) return;
     this.initialized = true;
 
-    if (typeof navigator === 'undefined' || !navigator.hid) {
-      console.warn('[WebHID] navigator.hid not supported in this environment.');
+    const hid = this.getHid();
+    if (!hid) {
+      this.addLog('warn', 'WebHID (navigator.hid) is not available in this environment.');
       return;
     }
 
-    navigator.hid.addEventListener('connect', this.handleConnect);
-    navigator.hid.addEventListener('disconnect', this.handleDisconnect);
+    hid.addEventListener('connect', this.handleConnect);
+    hid.addEventListener('disconnect', this.handleDisconnect);
 
     await this.connectDevice();
   }
 
   async handleConnect(event) {
-    console.log('[WebHID] Device connected:', event.device);
-    if (event.device?.vendorId === VENDOR_ID) {
+    if (event?.device?.vendorId === VENDOR_ID) {
+      this.addLog('info', `HID connect event (PID 0x${event.device.productId.toString(16)})`);
       await this.connectDevice();
     }
   }
 
   handleDisconnect(event) {
-    console.log('[WebHID] Device disconnected:', event.device);
-    if (this.device && event.device === this.device) {
+    const dev = event?.device;
+    if (dev && (dev === this.featureDevice || dev === this.inputDevice)) {
+      const role = dev === this.featureDevice && dev === this.inputDevice
+        ? 'combined'
+        : dev === this.featureDevice
+          ? 'feature'
+          : 'input';
+      this.addLog('warn', `HID disconnect event (${role} handle, PID 0x${dev.productId.toString(16)})`);
       this.cleanupDevice();
-      this.updateStatus({
-        ...DEFAULT_STATUS,
-        connected: false,
-        connection_mode: 'Disconnected',
-        writable: false,
-      });
+      this.updateStatus({ ...DEFAULT_STATUS });
     }
   }
 
   cleanupDevice() {
     clearInterval(this.pollTimer);
     this.pollTimer = null;
-    if (this.device) {
+    this.pollInFlight = false;
+
+    const handles = new Set([this.featureDevice, this.inputDevice].filter(Boolean));
+    for (const dev of handles) {
       try {
-        this.device.oninputreport = null;
-        if (this.device.opened) {
-          this.device.close().catch(() => {});
+        dev.oninputreport = null;
+        if (dev.opened) {
+          dev.close().catch(() => {});
         }
       } catch (_) {}
-      this.device = null;
     }
+    this.featureDevice = null;
+    this.inputDevice = null;
+  }
+
+  async openIfNeeded(dev, label) {
+    if (!dev) return false;
+    if (dev.opened) return true;
+    await dev.open();
+    this.addLog('info', `Opened ${label} collection (PID 0x${dev.productId.toString(16)})`);
+    return true;
   }
 
   /**
-   * Scan and open the XS Flow mouse device.
+   * Scan and open the XS Flow mouse device (both feature & input collections on BLE).
    */
   async connectDevice() {
     if (this.isConnecting) return false;
     this.isConnecting = true;
 
     try {
-      if (typeof navigator === 'undefined' || !navigator.hid) {
-        return false;
-      }
+      const hid = this.getHid();
+      if (!hid) return false;
 
-      let devices = await navigator.hid.getDevices();
-      let mouseDevices = devices.filter((d) => d.vendorId === VENDOR_ID);
+      let devices = await hid.getDevices();
+      let vendorDevices = devices.filter((d) => d.vendorId === VENDOR_ID);
 
-      // If no devices previously granted, request access (handled silently by Electron main process)
-      if (mouseDevices.length === 0) {
+      if (vendorDevices.length === 0) {
         try {
-          const requested = await navigator.hid.requestDevice({
+          const requested = await hid.requestDevice({
             filters: [{ vendorId: VENDOR_ID }],
           });
           if (requested && requested.length > 0) {
-            devices = await navigator.hid.getDevices();
-            mouseDevices = devices.filter((d) => d.vendorId === VENDOR_ID);
+            devices = await hid.getDevices();
+            vendorDevices = devices.filter((d) => d.vendorId === VENDOR_ID);
           }
         } catch (reqErr) {
-          console.warn('[WebHID] requestDevice was cancelled or failed:', reqErr);
+          this.addLog('warn', `requestDevice cancelled/failed: ${reqErr?.message || reqErr}`);
         }
       }
 
-      if (mouseDevices.length === 0) {
-        this.updateStatus({
-          ...DEFAULT_STATUS,
-          connected: false,
-          connection_mode: 'Disconnected',
-          writable: false,
-        });
+      this.allVendorDevices = vendorDevices;
+
+      if (vendorDevices.length === 0) {
+        this.cleanupDevice();
+        this.updateStatus({ ...DEFAULT_STATUS });
+        this.addLog('info', 'No XS Flow (0x04F3) HID devices found.');
         return false;
       }
 
-      // Prioritize vendor configuration collections (having multiple collections or feature report 6)
-      let target = mouseDevices.find((d) => d.collections && d.collections.length > 2);
-      if (!target) {
-        target = mouseDevices.find((d) =>
-          d.collections?.some((c) => c.featureReports?.some((r) => r.reportId === 6))
-        );
-      }
-      if (!target) {
-        target = mouseDevices[0];
-      }
+      const selection = selectVendorDevices(vendorDevices);
+      const { featureDevice, inputDevice, mode, writable } = selection;
 
-      if (!target.opened) {
-        await target.open();
-      }
-
-      this.device = target;
-      this.device.oninputreport = this.handleInputReport;
-
-      // Determine connection mode based on Product ID
-      const pid = target.productId;
-      let mode = 'BT';
-      if (pid === PRODUCT_IDS.WIRELESS) {
-        mode = '2.4G';
-      } else if (pid === PRODUCT_IDS.USB) {
-        mode = 'USB';
-      } else if (pid === PRODUCT_IDS.BLE) {
-        mode = 'BT';
+      // Close previous handles if selection changed.
+      const prevHandles = new Set([this.featureDevice, this.inputDevice].filter(Boolean));
+      const nextHandles = new Set([featureDevice, inputDevice].filter(Boolean));
+      for (const old of prevHandles) {
+        if (!nextHandles.has(old)) {
+          try {
+            old.oninputreport = null;
+            if (old.opened) old.close().catch(() => {});
+          } catch (_) {}
+        }
       }
 
-      console.log(`[WebHID] Successfully connected to XS Flow Mouse (${mode}, PID: 0x${pid.toString(16)})`);
+      // Open feature and input handles independently so a failure on one still logs clearly.
+      let openedFeature = null;
+      let openedInput = null;
 
-      // In Electron WebHID, enable write configuration across all transports
+      if (featureDevice) {
+        try {
+          await this.openIfNeeded(featureDevice, featureDevice === inputDevice ? 'combined' : 'feature');
+          openedFeature = featureDevice;
+        } catch (err) {
+          this.addLog('error', `Failed to open feature collection: ${err?.message || err}`);
+        }
+      }
+
+      if (inputDevice) {
+        if (inputDevice === openedFeature) {
+          openedInput = openedFeature;
+        } else {
+          try {
+            await this.openIfNeeded(inputDevice, 'input');
+            openedInput = inputDevice;
+          } catch (err) {
+            this.addLog('error', `Failed to open input collection: ${err?.message || err}`);
+          }
+        }
+      }
+
+      if (!openedFeature && !openedInput) {
+        this.cleanupDevice();
+        this.updateStatus({ ...DEFAULT_STATUS });
+        return false;
+      }
+
+      this.featureDevice = openedFeature;
+      this.inputDevice = openedInput;
+
+      if (this.inputDevice) {
+        this.inputDevice.oninputreport = this.handleInputReport;
+      }
+
+      const effectiveWritable = Boolean(openedFeature && writable);
+      const split = Boolean(openedFeature && openedInput && openedFeature !== openedInput);
+      this.addLog(
+        'info',
+        `Connected (${mode}, split=${split}, writable=${effectiveWritable}, vendorCollections=${vendorDevices.length})`
+      );
+
       this.updateStatus({
         connected: true,
         connection_mode: mode,
-        writable: true,
+        writable: effectiveWritable,
       });
 
-      // Request fresh telemetry report via feature report 5
+      // Trigger initial telemetry read
       await this.pollStatusReport();
 
-      // Set up periodic heartbeat poll
-    clearInterval(this.pollTimer);
+      // Use a gentler poll interval on BLE to respect longer GATT connection intervals
+      const pollIntervalMs = mode === 'BT' ? 5000 : 3000;
+      clearInterval(this.pollTimer);
       this.pollTimer = setInterval(() => {
+        if (this.pollInFlight) return;
+        // Skip periodic poll right after a config write on BLE
+        if (this.status.connection_mode === 'BT' && Date.now() - this.lastWriteAt < 1500) {
+          return;
+        }
         this.pollStatusReport().catch((err) => {
-          console.warn('[WebHID] Periodic status poll failed:', err);
+          this.addLog('warn', `Periodic poll failed: ${err?.message || err}`);
         });
-      }, 3000);
+      }, pollIntervalMs);
 
       return true;
     } catch (err) {
-      console.error('[WebHID] Failed to connect device:', err);
+      this.addLog('error', `connectDevice failed: ${err?.message || err}`);
       this.cleanupDevice();
-      this.updateStatus({
-        ...DEFAULT_STATUS,
-        connected: false,
-        connection_mode: 'Disconnected',
-        writable: false,
-      });
+      this.updateStatus({ ...DEFAULT_STATUS });
       return false;
     } finally {
       this.isConnecting = false;
@@ -253,161 +659,151 @@ class HidService {
   }
 
   /**
-   * Triggers the mouse firmware to emit Report ID 4 telemetry.
+   * Triggers the mouse firmware to emit Report ID 4 telemetry via feature report 5.
    */
-  async pollStatusReport() {
-    if (!this.device || !this.device.opened) return;
-    try {
-      await this.device.receiveFeatureReport(5);
-    } catch (err) {
-      // Non-fatal on some states (e.g. temporary sleep)
-    }
+  pollStatusReport() {
+    if (this.pollInFlight) return Promise.resolve();
+    this.pollInFlight = true;
+
+    return this.enqueue(async () => {
+      const target = this.featureDevice;
+      if (!target || !target.opened) return;
+      if (Array.isArray(target.collections) && target.collections.length > 0) {
+        const hasAnyFeatureMeta = target.collections.some(
+          (c) => Array.isArray(c.featureReports) && c.featureReports.length > 0
+        );
+        if (hasAnyFeatureMeta && !hasReport(target, 'featureReports', 5)) {
+          return;
+        }
+      }
+
+      this.lastPollAt = new Date().toISOString();
+      try {
+        await target.receiveFeatureReport(5);
+      } catch (err) {
+        this.addLog('warn', `Status trigger (feature 5) error: ${err?.message || err}`);
+      }
+    }).finally(() => {
+      this.pollInFlight = false;
+    });
   }
 
   /**
    * Decodes incoming input reports (specifically Report ID 4).
    */
   handleInputReport(event) {
-    if (event.reportId !== 4) return;
-    const { data } = event; // DataView
-    if (data.byteLength < 6) return;
-
-    // Check if report payload is all zeroes (uninitialized)
-    let allZeros = true;
-    for (let i = 0; i < data.byteLength; i++) {
-      if (data.getUint8(i) !== 0) {
-        allZeros = false;
-        break;
-      }
+    if (event?.reportId !== 4) return;
+    const { data } = event;
+    const parsed = parseStatusReport(data);
+    if (!parsed) {
+      this.addLog('warn', `Ignored report 4 payload (${data?.byteLength ?? 0} bytes)`, formatHex(data));
+      return;
     }
-    if (allZeros) return;
 
-    const currentLevel = data.getUint8(1);
-    const rateCode = data.getUint8(2);
-    const batteryLevel = Math.min(100, data.getUint8(3));
-    const batteryStatus = data.getUint8(4);
-    const lightEffectMode = data.getUint8(5);
+    this.lastReportAt = new Date().toISOString();
+    this.addLog(
+      'rx',
+      `Report 4: lvl=${parsed.current_level} rate=${parsed.polling_rate}Hz bat=${parsed.battery_level}% sensor=${parsed.sensor_name}`,
+      formatHex(data)
+    );
 
-    // Rate code mapping: 1=1000Hz, 2=500Hz, 4=250Hz, 8=125Hz
-    let pollingRate = 1000;
-    if (rateCode === 1) pollingRate = 1000;
-    else if (rateCode === 2) pollingRate = 500;
-    else if (rateCode === 4) pollingRate = 250;
-    else if (rateCode === 8) pollingRate = 125;
-
-    // Sensor type byte
-    const sensorIdx = data.byteLength >= 9 ? 8 : 7;
-    const sensorType = data.byteLength > sensorIdx ? data.getUint8(sensorIdx) : 0x11;
-    let sensorName = 'PAW3311';
-    if (sensorType === 0x03 || sensorType === 0x20) sensorName = 'PAW3220';
-    else if (sensorType === 0x11) sensorName = 'PAW3311';
-    else if (sensorType === 0x95) sensorName = 'PAW3395';
-
-    const currentDpi = this.stages?.[currentLevel]?.dpi || this.status.current_dpi;
+    const currentDpi = this.stages?.[parsed.current_level]?.dpi || this.status.current_dpi;
 
     this.updateStatus({
       connected: true,
-      writable: true,
       has_battery: true,
-      battery_level: batteryLevel,
-      battery_status: batteryStatus,
-      current_level: currentLevel,
+      battery_level: parsed.battery_level,
+      battery_status: parsed.battery_status,
+      current_level: parsed.current_level,
       current_dpi: currentDpi,
-      polling_rate: pollingRate,
-      light_effect_mode: lightEffectMode,
-      sensor_type: sensorType,
-      sensor_name: sensorName,
+      polling_rate: parsed.polling_rate,
+      light_effect_mode: parsed.light_effect_mode,
+      sensor_type: parsed.sensor_type,
+      sensor_name: parsed.sensor_name,
     });
   }
 
-  /**
-   * Builds the 31-byte command packet with checksum.
-   */
   createCommandPacket(cmdId, actionId, dataBytes = [], padValue = 255) {
-    const payload = [cmdId & 0xFF, this.seq & 0xFF, actionId & 0xFF];
-    for (let i = 0; i < dataBytes.length; i++) {
-      payload.push(dataBytes[i] & 0xFF);
-    }
-    while (payload.length < 30) {
-      payload.push(padValue & 0xFF);
-    }
-    if (payload.length > 30) {
-      payload.length = 30;
-    }
-
-    // Checksum: (6 + sum(all 30 bytes)) & 0xFF inserted at index 3
-    let sum = 6;
-    for (let i = 0; i < payload.length; i++) {
-      sum += payload[i];
-    }
-    const checksum = sum & 0xFF;
-    payload.splice(3, 0, checksum);
-    return new Uint8Array(payload);
+    const targetLength = getReportByteLength(this.featureDevice, 'featureReports', 6);
+    return buildCommandPacket(cmdId, this.seq, actionId, dataBytes, padValue, targetLength);
   }
 
   /**
-   * Sends a configuration command feature report (Report ID 6) to the mouse.
-   * Includes ACK verification and retry logic.
+   * Sends a configuration command feature report (Report ID 6) serialized via ioQueue.
    */
-  async sendCommand(cmdId, actionId, data = []) {
-    if (!this.device || !this.device.opened) {
-      const reconnected = await this.connectDevice();
-      if (!reconnected || !this.device || !this.device.opened) {
-        throw new Error('Mouse is not connected');
+  sendCommand(cmdId, actionId, data = []) {
+    return this.enqueue(async () => {
+      if (!this.featureDevice || !this.featureDevice.opened) {
+        const reconnected = await this.connectDevice();
+        if (!reconnected || !this.featureDevice || !this.featureDevice.opened) {
+          throw new Error('Mouse is not connected');
+        }
       }
-    }
 
-    const maxRetries = 3;
-    let lastError = null;
+      if (!this.status.writable) {
+        throw new Error('Active HID interface does not support configuration writes (report 6)');
+      }
 
-    for (let attempt = 0; attempt < maxRetries; attempt++) {
-      try {
-        if (!this.device.opened) {
-          await this.device.open();
-          this.device.oninputreport = this.handleInputReport;
-        }
+      const isBT = this.status.connection_mode === 'BT';
+      const maxRetries = 3;
+      let lastError = null;
+      const targetLength = getReportByteLength(this.featureDevice, 'featureReports', 6);
 
-        // BLE transmission delay matching vendor app
-        await new Promise((resolve) => setTimeout(resolve, 100 + attempt * 50));
-
-        this.seq = (this.seq + 1) % 256;
-        const packet = this.createCommandPacket(cmdId, actionId, data, 255);
-
-        let writeFailed = false;
+      for (let attempt = 0; attempt < maxRetries; attempt++) {
         try {
-          await this.device.sendFeatureReport(6, packet);
-        } catch (sendErr) {
-          writeFailed = true;
-          lastError = sendErr;
-          console.warn(`[WebHID] sendFeatureReport attempt ${attempt + 1}/${maxRetries} notice:`, sendErr);
-        }
-
-        // Microcontroller processing delay matching vendor h() function (60ms)
-        await new Promise((resolve) => setTimeout(resolve, 60));
-
-        try {
-          const ackData = await this.device.receiveFeatureReport(6);
-          if (ackData && ackData.byteLength > 1) {
-            const ackStatus = ackData.getUint8(1);
-            if (ackStatus === 1) {
-              return true;
+          if (!this.featureDevice.opened) {
+            await this.featureDevice.open();
+            if (this.inputDevice === this.featureDevice) {
+              this.inputDevice.oninputreport = this.handleInputReport;
             }
           }
-        } catch (ackErr) {
-          console.warn(`[WebHID] ACK read attempt ${attempt + 1}:`, ackErr);
-        }
 
-        // If the write did not throw a hard error, treat as successful
-        if (!writeFailed) {
-          return true;
+          const preDelay = isBT ? 100 + attempt * 50 : 20 + attempt * 30;
+          await this.sleepFn(preDelay);
+
+          this.seq = nextSeq(this.seq);
+          const packet = buildCommandPacket(cmdId, this.seq, actionId, data, 255, targetLength);
+          this.lastWriteAt = Date.now();
+          this.addLog(
+            'tx',
+            `cmd=${cmdId} action=${actionId} seq=${this.seq} attempt=${attempt + 1}/${maxRetries} len=${packet.byteLength}`,
+            formatHex(packet)
+          );
+
+          await this.featureDevice.sendFeatureReport(6, packet);
+
+          const ackDelay = isBT ? 100 + attempt * 40 : 60;
+          await this.sleepFn(ackDelay);
+
+          try {
+            const ackData = await this.featureDevice.receiveFeatureReport(6);
+            if (ackData && ackData.byteLength > 1) {
+              const ackStatus = ackData.getUint8(1);
+              this.addLog('ack', `cmd=${cmdId}/${actionId} ackStatus=${ackStatus}`, formatHex(ackData));
+              if (ackStatus === 1) {
+                return true;
+              }
+              lastError = new Error(`Device rejected command ${cmdId}/${actionId} (ACK status ${ackStatus})`);
+              continue; // Explicit non-ACK: retry
+            }
+            this.addLog('warn', `cmd=${cmdId}/${actionId} short ACK (${ackData?.byteLength ?? 0} bytes)`);
+            return true;
+          } catch (ackErr) {
+            // Some Windows HOGP drivers do not support GET_FEATURE on report 6 after SET_FEATURE.
+            // Avoid duplicating an already-sent write command on every retry.
+            this.addLog('warn', `ACK read unsupported/failed for ${cmdId}/${actionId}: ${ackErr?.message || ackErr}`);
+            return true;
+          }
+        } catch (err) {
+          lastError = err;
+          this.addLog('error', `sendFeatureReport attempt ${attempt + 1}/${maxRetries} failed: ${err?.message || err}`);
         }
-      } catch (err) {
-        lastError = err;
-        console.warn(`[WebHID] Command attempt ${attempt + 1} error:`, err);
       }
-    }
-    throw lastError || new Error(`Failed to apply setting (${cmdId}/${actionId}). Please ensure no other browser tab is connected.`);
+
+      throw lastError || new Error(`Failed to apply setting (${cmdId}/${actionId}). Please ensure no other app or browser tab is connected.`);
+    });
   }
 }
+
 export const hidService = new HidService();
 export default hidService;
