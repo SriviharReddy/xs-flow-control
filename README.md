@@ -1,142 +1,127 @@
-# XS Flow Control
-
 <div align="center">
-  <img src="src/assets/images/app_icon.svg" width="96" height="96" alt="XS Flow Control Logo" />
-  <h3>Next-Generation Desktop Companion for XS Flow Mice</h3>
-  <p>Engineered with a <strong>Precision Monochrome Studio</strong> interface with electric teal hardware indicators, powered by Chromium WebHID.</p>
+  <img src="src/assets/images/app_icon.svg" width="88" height="88" alt="XS Flow Control Logo" />
+  <h1>XS Flow Control</h1>
+  <p>Open-source Windows desktop companion for <strong>XS Flow</strong> series wireless mice — built with Electron, React, and native WebHID.</p>
 
   <p>
-    <a href="https://github.com/SriviharReddy/xs-flow-control/releases/latest"><img src="https://img.shields.io/github/v/release/SriviharReddy/xs-flow-control?style=for-the-badge&logo=github&color=00E5A3&logoColor=black" alt="Latest Release" /></a>
-    <a href="https://github.com/SriviharReddy/xs-flow-control/actions"><img src="https://img.shields.io/github/actions/workflow/status/SriviharReddy/xs-flow-control/release.yml?style=for-the-badge&logo=github-actions&label=Release&color=00B4D8" alt="Release CI Status" /></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-white?style=for-the-badge" alt="License: MIT" /></a>
-    <img src="https://img.shields.io/badge/Platform-Windows%2011%20%2F%2010-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Platform: Windows" />
+    <a href="https://github.com/SriviharReddy/xs-flow-control/releases/latest"><img src="https://img.shields.io/github/v/release/SriviharReddy/xs-flow-control?style=flat-square&logo=github&color=00E5A3&labelColor=121217&logoColor=white" alt="Latest Release" /></a>
+    <a href="https://github.com/SriviharReddy/xs-flow-control/actions"><img src="https://img.shields.io/github/actions/workflow/status/SriviharReddy/xs-flow-control/release.yml?style=flat-square&logo=github-actions&label=Release&color=00B4D8&labelColor=121217&logoColor=white" alt="Release CI Status" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-E4E7EC?style=flat-square&labelColor=121217" alt="License: MIT" /></a>
+    <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D4?style=flat-square&logo=windows&labelColor=121217&logoColor=white" alt="Platform: Windows" />
   </p>
 </div>
 
 ---
 
-## 📸 Interface Showcase
+## Interface
 
-### Hardware Studio Blueprint Stage (`Buttons`)
-Interactive key remapping with central studio illumination, laser hairline callout rays, glowing contact pins, and real-time Bluetooth LE telemetry.
-
-<div align="center">
-  <img src="docs/screenshots/buttons-view.webp" width="100%" alt="XS Flow Control - Hardware Blueprint Stage" />
-</div>
-
-<br/>
-
-### Precision Performance Deck (`Performance`)
-Multi-stage DPI switcher, fine-adjust precision scrub rail with notch markers, per-stage RGB LED color customizer (8 curated swatches + custom color wheel), and double-bezel sensor calibration bays.
+### Buttons
+Interactive top and underside mapping for all 10 buttons with dot-grid studio backdrop, hover-synced leader lines, live search drawer, and instant EEPROM writes.
 
 <div align="center">
-  <img src="docs/screenshots/performance-view.webp" width="100%" alt="XS Flow Control - Performance Deck" />
+  <img src="docs/screenshots/buttons-view.webp" width="100%" alt="XS Flow Control — Buttons view" />
+</div>
+
+### Performance
+Multi-stage DPI deck (2–7 stages, 400–12,000 DPI in 50 DPI steps), per-stage scroll wheel LED colors, polling rate (capped at 250 Hz on BLE), lift-off distance, sleep timer, and sensor calibration toggles.
+
+<div align="center">
+  <img src="docs/screenshots/performance-view.webp" width="100%" alt="XS Flow Control — Performance view" />
 </div>
 
 ---
 
-## 🌟 Key Highlights
+## Features
 
-* **Precision Monochrome Studio Design**: Matte carbon palette (`#09090B`), hairline-bordered machined containers, tabular numeric telemetry, and restrained Electric Teal (`#00E5A3`) hardware indicators.
-* **Seamless WebHID Connectivity**: Zero third-party drivers or Win32 driver bridges needed. Communicates directly with mouse firmware using Chromium's native WebHID API (`navigator.hid`) with silent zero-prompt auto-pairing.
-* **Full Transport Coverage**:
-  * **Bluetooth Low Energy (BLE)**: Live battery telemetry, active stage monitoring, and configuration writes with vendor transmission pacing and firmware ACK verification.
-  * **2.4G Wireless Dongle**: Full 1000Hz polling rate and rapid profile flashing.
-  * **USB-C Cable**: Concurrent charging and zero-latency wired mode.
-* **Interactive Per-Stage LED Color Picker**: Click any stage pill to customize the exact RGB color illuminated by the mouse scroll wheel and logo, featuring 8 curated hardware swatches and a full system color picker.
-* **Dual-Axis DPI & Color Synchronization**: Replicates the vendor firmware protocol with X-axis and Y-axis tables and automatic LED color flashing.
-* **Deep Sensor Tuning**:
-  * Report Rate (Polling): Segmented pill switch (`125Hz`, `250Hz`, `500Hz`, `1000Hz`).
-  * Lift-Off Distance (LOD): Segmented toggle (`Low 1mm` / `High 2mm`).
-  * Sensor Calibration: Digital signal smoothing toggles for `Angle Snap`, `Motion Sync`, and `Ripple Control`.
-  * Power Management: Idle sleep timer slider (`1 min` to `10 mins`).
-* **On-Board Microcontroller Memory**: Save custom configuration presets locally or flash configurations directly into the mouse EEPROM hardware memory.
-* **Persistent Settings State**: All stage counts, customized DPI values, and active selections are automatically saved in local storage and maintained across view transitions and app restarts.
-* **Native Windows 11 Integration**:
-  * Frameless 38px top title bar with app branding and live device status badge.
-  * **System Tray with Live Hover Telemetry**: Hovering over the taskbar notification icon displays a multi-line card with Connection Mode, Battery Percentage (with charging state), and active DPI.
-  * Context menu for single-click window restoration.
+- **Zero-Driver WebHID** — Talks directly to the mouse (`VID 0x04F3`) through Chromium's `navigator.hid` with silent auto-pairing and no external driver installation.
+- **Reliable Bluetooth LE Writes** — Handles BLE's split HID-over-GATT collection topology (`col05` input report `#4`, `col06` feature reports `#5`/`#6`/`#188`), serializes GATT I/O through a single queue, and verifies writes via echo report `#188` (`0xBC`) + consume-on-read ACK `#6` to work around Windows `hidbthle.sys` false write errors.
+- **Full Performance & Sensor Control** — DPI stage tables, LED indicator colors (8 swatches + custom picker), polling rate (`125` / `250` / `500` / `1000 Hz`), lift-off distance (`1 mm` / `2 mm`), sleep timer (`1–10 min`), `Angle Snap`, `Motion Sync`, and `Ripple Control`.
+- **Profile Snapshots & EEPROM Flashing** — Capture your current buttons, DPI table, polling rate, and sensor settings locally with summary chips, or flash directly to on-board mouse memory.
+- **Built-in HID / BLE Diagnostics** — Inspect detected `0x04F3` collections, report lengths, split/combined topology, and live TX/RX/ACK logs in **Settings**, with one-click JSON export.
+- **Precision Monochrome Studio UI** — Matte carbon `#09090B` surfaces, hairline borders, `tabular-nums` telemetry readouts, and restrained electric teal `#00E5A3` hardware indicators.
+- **Windows Integration** — Frameless `38px` title bar, single-instance lock, close-to-tray and start-with-Windows toggles, and a system tray tooltip displaying live mode, battery %, charging state, and active DPI.
 
 ---
 
-## 📡 Transport Compatibility
+## Supported Transports
 
-| Transport | Status Telemetry | Configuration Writes | Maximum Polling Rate |
-| :--- | :---: | :---: | :---: |
-| **Bluetooth LE (`0x026D`)** | Supported (Battery %, DPI, Polling) | Supported (Vendor Paced Sequence) | `250 Hz` (BLE hardware limit) |
-| **2.4G Wireless Dongle (`0x026F`)** | Supported | Supported | `1000 Hz` |
-| **USB-C Cable (`0x026E`)** | Supported | Supported | `1000 Hz` |
+| Transport | Product ID | Telemetry | Configuration Writes | Max Polling Rate |
+| :--- | :---: | :---: | :---: | :---: |
+| **Bluetooth LE** | `0x026D` | Battery %, DPI stage, polling, sensor | Verified via echo `#188` + ACK `#6` | `250 Hz` (BLE limit) |
+| **2.4G Dongle** | `0x026F` | Battery %, DPI stage, polling, sensor | Direct + ACK `#6` | `1000 Hz` |
+| **USB-C Wired** | `0x026E` | Battery %, DPI stage, polling, sensor | Direct + ACK `#6` | `1000 Hz` |
 
-> ℹ️ **Device Access Note:** Under Windows, only one application can hold an active WebHID connection to a Bluetooth LE device at a time. If you have the vendor web app open in Google Chrome, close or disconnect that browser tab so XS Flow Control can communicate with the mouse.
-
----
-
-## 🛠️ Architecture & Tech Stack
-
-* **Desktop Runtime**: [Electron](https://www.electronjs.org/) (Chromium WebHID subsystem, silent session permission hooks, system tray, single-instance lock)
-* **User Interface**: [React 18](https://react.dev/), [Vite](https://vitejs.dev/), [Lucide Icons](https://lucide.dev/)
-* **Design System**: OLED Studio Design Tokens, Double-Bezel Hardware Architecture, Spring Motion Physics (`cubic-bezier(0.32, 0.72, 0, 1)`)
-* **Packaging**: `electron-builder` (Windows x64 NSIS one-click installer)
+> **Note:** On Windows, close or disconnect the vendor web app tab in Chrome/Edge while using XS Flow Control so both apps don't contend for the same BLE HID session.
 
 ---
 
-## 📥 Download & Installation
+## Installation
 
-Pre-compiled Windows installers are available on the [**Releases**](https://github.com/SriviharReddy/xs-flow-control/releases/latest) page.
+1. Download **`XS.Flow.Control.Setup.2.1.1.exe`** from the [latest release](https://github.com/SriviharReddy/xs-flow-control/releases/latest).
+2. Run the installer.
+3. Connect your XS Flow mouse over Bluetooth, 2.4G dongle, or USB-C — the app detects and connects automatically.
 
-1. Download **`XS.Flow.Control.Setup.2.1.1.exe`**.
-2. Run the installer to set up the app and create desktop/start menu shortcuts.
-3. Turn on your XS Flow mouse via Bluetooth, 2.4G dongle, or USB cable—the app connects automatically.
-
-> ⚠️ **Windows SmartScreen Note:** Windows may display an *"Unknown Publisher"* warning because the installer is an open-source build without a paid corporate code-signing certificate. Click **More info → Run anyway** to proceed.
+> **Windows SmartScreen:** Because this is an unsigned open-source build, Windows may show an *"Unknown Publisher"* prompt. Choose **More info → Run anyway** to install.
 
 ---
 
-## 🚀 Building from Source
+## Development
 
-### Prerequisites
-
-* [Node.js](https://nodejs.org/) (v20 or higher recommended)
-* [npm](https://www.npmjs.com/) (v10 or higher)
-
-### Setup & Development
+**Prerequisites:** [Node.js](https://nodejs.org/) v20+ (v24 used in CI) and npm v10+.
 
 ```bash
-# 1. Clone the repository
+# Clone and install dependencies
 git clone https://github.com/SriviharReddy/xs-flow-control.git
 cd xs-flow-control
+npm ci
 
-# 2. Install dependencies
-npm install
+# Run unit tests (Node built-in test runner)
+npm test
 
-# 3. Start the Vite development server
+# Start Vite dev server (terminal 1) and Electron (terminal 2)
 npm run dev
-
-# 4. In a separate terminal, launch the Electron app
 npm run electron:dev
-```
 
-### Compiling the Windows Installer
-
-```bash
+# Build production renderer + Windows NSIS installer
 npm run build
 ```
 
-The compiled NSIS installer will be output to:
-```
+The installer is written to:
+
+```text
 release/XS Flow Control Setup 2.1.1.exe
 ```
 
+### Project Layout
+
+```text
+electron/                  Main process, preload bridge, tray, and app icons
+src/
+  assets/images/           App icon (SVG/PNG) and hardware photography
+  components/              TitleBar, Header (sidebar), MouseBlueprint,
+                           ActionDrawer, PointAndScroll, Profiles,
+                           AppSettings, HidDiagnostics, Toast
+  services/hidService.js   WebHID transport, split-BLE handling, protocol & logs
+  styles/theme.css         Design tokens and shared styles
+tests/hidService.test.js   Node unit tests for protocol, selection, queue & BLE echo
+.github/workflows/         release.yml (Windows NSIS build & publish on v* tags)
+```
+
 ---
 
-## ⚖️ Disclaimer & Trademark Notice
+## Tech Stack
 
-This project is an independent, open-source community initiative and is **not** affiliated with, authorized, maintained, sponsored, or endorsed by Amkette or Allied Electronics & Magnetics Pvt. Ltd.
-
-All product names, trademarks, registered trademarks, and logos used in this project are property of their respective owners. Mention of model names (such as *Amkette Evo Fox XS Flow 2 Speed*) is solely for compatibility identification under nominative fair use.
+- [Electron](https://www.electronjs.org/) — desktop shell, WebHID permissions, tray, `electron-builder` NSIS packaging
+- [React 18](https://react.dev/) & [Vite](https://vitejs.dev/) — UI and bundling
+- [Lucide Icons](https://lucide.dev/) — consistent monochrome line iconography
+- `node:test` — zero-dependency unit test suite
 
 ---
 
-## 📄 License
+## Disclaimer
 
-This project is open source and licensed under the [MIT License](LICENSE).
+This is an independent, open-source community project and is **not** affiliated with, sponsored by, or endorsed by Amkette or Allied Electronics & Magnetics Pvt. Ltd. All product names and trademarks belong to their respective owners and are used solely to identify hardware compatibility.
+
+## License
+
+[MIT](LICENSE)
