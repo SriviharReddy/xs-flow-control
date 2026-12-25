@@ -146,10 +146,10 @@ export function selectVendorDevices(devices) {
   const candidates = byPid.get(selectedPid);
 
   const anyHasFeatureMeta = candidates.some((d) =>
-    Array.isArray(d.collections) && d.collections.some((c) => Array.isArray(c.featureReports) && c.featureReports.length > 0)
+    Array.isArray(d.collections) && d.collections.some((c) => Array.isArray(c.featureReports))
   );
   const anyHasInputMeta = candidates.some((d) =>
-    Array.isArray(d.collections) && d.collections.some((c) => Array.isArray(c.inputReports) && c.inputReports.length > 0)
+    Array.isArray(d.collections) && d.collections.some((c) => Array.isArray(c.inputReports))
   );
 
   // 1. Prefer a single combined collection carrying both input(4) and feature(6 or 5).
@@ -171,7 +171,7 @@ export function selectVendorDevices(devices) {
       candidates.find((d) => hasReport(d, 'inputReports', 4)) ||
       null;
 
-    // Fallback when Chromium omits report descriptor metadata
+    // Fallback only when Chromium omits report descriptor metadata completely
     if (!featureDevice && !anyHasFeatureMeta) {
       featureDevice = inputDevice || candidates[0];
     }
@@ -669,9 +669,7 @@ export class HidService {
       const target = this.featureDevice;
       if (!target || !target.opened) return;
       if (Array.isArray(target.collections) && target.collections.length > 0) {
-        const hasAnyFeatureMeta = target.collections.some(
-          (c) => Array.isArray(c.featureReports) && c.featureReports.length > 0
-        );
+        const hasAnyFeatureMeta = target.collections.some((c) => Array.isArray(c.featureReports));
         if (hasAnyFeatureMeta && !hasReport(target, 'featureReports', 5)) {
           return;
         }
