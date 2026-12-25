@@ -1,4 +1,5 @@
 import React from 'react';
+import HidDiagnostics from './HidDiagnostics';
 
 export default function AppSettings({ config = {}, onUpdateConfig }) {
   const closeToTray = config.close_to_tray ?? true;
@@ -222,6 +223,9 @@ export default function AppSettings({ config = {}, onUpdateConfig }) {
             </div>
           </div>
         </div>
+
+        {/* HID / BLE Diagnostics Panel */}
+        <HidDiagnostics />
       </div>
     </div>
   );
